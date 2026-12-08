@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "dark";
+    } catch (e) {}
+  </script>
+  <meta name="theme-color" content="#090D16" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>Aria • Assistente Financeira Inteligente</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --bg-light: #F8FAFC;
+      --bg-dark: #070A12;
+      --card-light: #FFFFFF;
+      --card-dark: #111827;
+      --sub-light: #F1F5F9;
+      --sub-dark: #1E293B;
+      --text-light: #0F172A;
+      --text-dark: #F8FAFC;
+      --muted-light: #64748B;
+      --muted-dark: #94A3B8;
+      --border-light: #E2E8F0;
+      --border-dark: rgba(255, 255, 255, 0.08);
+
+      --bg-app: var(--bg-light);
+      --card-bg: var(--card-light);
+      --sub-bg: var(--sub-light);
+      --text-main: var(--text-light);
+      --text-muted: var(--muted-light);
+      --border-col: var(--border-light);
+
+      @media (prefers-color-scheme: dark) {
+        --bg-app: var(--bg-dark);
+        --card-bg: var(--card-dark);
+        --sub-bg: var(--sub-dark);
+        --text-main: var(--text-dark);
+        --text-muted: var(--muted-dark);
+        --border-col: var(--border-dark);
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg-app: light-dark(var(--bg-light), var(--bg-dark));
+        --card-bg: light-dark(var(--card-light), var(--card-dark));
+        --sub-bg: light-dark(var(--sub-light), var(--sub-dark));
+        --text-main: light-dark(var(--text-light), var(--text-dark));
+        --text-muted: light-dark(var(--muted-light), var(--muted-dark));
+        --border-col: light-dark(var(--border-light), var(--border-dark));
+      }
+
+      color-scheme: light dark;
+
+      &:has(> head > meta[name="color-scheme"][content="dark"]) {
+        color-scheme: dark;
+        --bg-app: var(--bg-dark);
+        --card-bg: var(--card-dark);
+        --sub-bg: var(--sub-dark);
+        --text-main: var(--text-dark);
+        --text-muted: var(--muted-dark);
+        --border-col: var(--border-dark);
+      }
+
+      &:has(> head > meta[name="color-scheme"][content="light"]) {
+        color-scheme: light;
+        --bg-app: var(--bg-light);
+        --card-bg: var(--card-light);
+        --sub-bg: var(--sub-light);
+        --text-main: var(--text-light);
+        --text-muted: var(--muted-light);
+        --border-col: var(--border-light);
+      }
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: var(--bg-app);
+      background-image:
+        radial-gradient(circle at 10% 10%, rgba(99, 102, 241, 0.10) 0%, transparent 40%),
+        radial-gradient(circle at 90% 15%, rgba(236, 72, 153, 0.08) 0%, transparent 38%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      margin: 0;
+      min-height: 100vh;
+    }
+
+    .app-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-col);
+      border-radius: 24px;
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.3);
+    }
+
+    .app-sub {
+      background: var(--sub-bg);
+      border: 1px solid var(--border-col);
+    }
+
+    .muted-text {
+      color: var(--text-muted);
+    }
+
+    .jar-simple {
+      width: 46px;
+      height: 66px;
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      border-radius: 10px 10px 18px 18px;
+      background: var(--sub-bg);
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .jar-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    .fade-screen {
+      animation: fadeIn 0.22s ease-out;
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    function formatSimpleMarkdown(text) {
+      if (!text) return "";
+      return text
+        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(.*?)\*/g, "<em>$1</em>")
+        .replace(/\n/g, "<br/>");
+    }
+
+    function AuthScreen({ temUsuario, onSuccess }) {
+      const [mode, setMode] = useState(temUsuario ? "login" : "register");
+      const [nome, setNome] = useState("");
+      const [email, setEmail] = useState("");
+      const [senha, setSenha] = useState("");
+      const [showPass, setShowPass] = useState(false);
+      const [erro, setErro] = useState("");
+      const [loading, setLoading] = useState(false);
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setErro("");
+        setLoading(true);
+        try {
+          const url = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+          const body = mode === "register" ? { nome, email, senha } : { email, senha };
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const j = await res.json();
+          if (!res.ok) {
+            setErro(j.detail || "Não foi possível entrar. Verifica os teus dados.");
+          } else {
+            onSuccess(j.usuario);
+          }
+        } catch {
+          setErro("Erro de ligação ao servidor.");
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4">
+          <div className="app-card p-7 w-full max-w-md space-y-6 fade-screen">
+            <div className="text-center space-y-2">
+              <div className="w-16 h-16 mx-auto rounded-3xl app-sub flex items-center justify-center text-4xl shadow-inner">
+                🐱
+              </div>
+              <h1 className="text-2xl font-extrabold tracking-tight">Aria Finanças</h1>
+              <p className="text-xs muted-text">
+                {mode === "register"
+                  ? "Cria a tua conta segura para proteger os teus dados financeiros."
+                  : "Entra com o teu e-mail e senha para aceder ao teu painel."}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 app-sub p-1 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => { setMode("login"); setErro(""); }}
+                className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                  mode === "login" ? "bg-indigo-600 text-white" : "muted-text hover:opacity-80"
+                }`}
+              >
+                🔐 Entrar
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMode("register"); setErro(""); }}
+                className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                  mode === "register" ? "bg-indigo-600 text-white" : "muted-text hover:opacity-80"
+                }`}
+              >
+                ✨ Criar Conta
+              </button>
+            </div>
+
+            {erro && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-400 text-xs font-bold">
+                ⚠️ {erro}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              {mode === "register" && (
+                <div>
+                  <label className="text-xs font-bold muted-text block mb-1">O Teu Nome</label>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    placeholder="Ex: Pablo"
+                    className="w-full app-sub text-sm font-semibold px-4 py-3 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-bold muted-text block mb-1">E-mail</label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="teu@email.com"
+                  className="w-full app-sub text-sm font-semibold px-4 py-3 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold muted-text block mb-1">Senha</label>
+                <div className="relative">
+                  <input
+                    type={showPass ? "text" : "password"}
+                    required
+                    minLength={6}
+                    autoComplete={mode === "register" ? "new-password" : "current-password"}
+                    value={senha}
+                    onChange={(e) => setSenha(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full app-sub text-sm font-semibold px-4 py-3 pr-12 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass(!showPass)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-sm muted-text cursor-pointer"
+                    title="Mostrar/ocultar senha"
+                  >
+                    {showPass ? "🙈" : "👁️"}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm shadow-lg shadow-indigo-600/25 transition cursor-pointer disabled:opacity-60"
+              >
+                {loading
+                  ? "A validar..."
+                  : mode === "register"
+                  ? "🚀 Criar Minha Conta e Entrar"
+                  : "🔓 Entrar no Meu Painel"}
+              </button>
+            </form>
+
+            <div className="text-center text-xs muted-text">
+              🔒 Senha protegida com criptografia <code>scrypt</code> + sessão segura <code>HttpOnly</code>.
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [authChecked, setAuthChecked] = useState(false);
+      const [authUser, setAuthUser] = useState(null);
+      const [temUsuario, setTemUsuario] = useState(false);
+
+      const [data, setData] = useState(null);
+      const [anoMes, setAnoMes] = useState("");
+      const [screen, setScreen] = useState("hoje"); // "hoje" | "aria" | "resgate" | "faturas" | "extrato"
+      const [selectedPotModal, setSelectedPotModal] = useState(null);
+
+      // Barra inteligente única
+      const [magicText, setMagicText] = useState("");
+      const [previewData, setPreviewData] = useState(null);
+      const [selectedCardId, setSelectedCardId] = useState(null);
+      const [toast, setToast] = useState(null);
+      const [scheme, setScheme] = useState(
+        document.querySelector('meta[name="color-scheme"]')?.content || "dark"
+      );
+
+      // Chat da Aria IA
+      const [chatInput, setChatInput] = useState("");
+      const [chatMessages, setChatMessages] = useState([
+        {
+          role: "aria",
+          text: "Olá! Sou a **Aria** 🐱✨\nPodes perguntar **'Posso comprar um tênis de 400 em 4x?'**, pedir **'Como estou esse mês?'** ou anotar gastos direto como **'Gastei 25 de uber no nubank'**.",
+          decisao: null,
+        },
+      ]);
+      const chatEndRef = useRef(null);
+
+      // Estado #3: Resgate de Dívidas
+      const [orcamentoDividas, setOrcamentoDividas] = useState(900);
+      const [estrategiaDividas, setEstrategiaDividas] = useState("avalanche");
+      const [planoResgate, setPlanoResgate] = useState(null);
+      const [novaDivNome, setNovaDivNome] = useState("");
+      const [novaDivTotal, setNovaDivTotal] = useState(1200);
+      const [novaDivJuros, setNovaDivJuros] = useState(8.5);
+      const [novaDivMin, setNovaDivMin] = useState(150);
+
+      // Estado #2: Contas Fixas
+      const [novaFixaNome, setNovaFixaNome] = useState("");
+      const [novaFixaVal, setNovaFixaVal] = useState(150);
+      const [novaFixaDia, setNovaFixaDia] = useState(5);
+
+      // Estado #5: Sync Nuvem (Firebase)
+      const [fbProjectId, setFbProjectId] = useState(localStorage.getItem("aria_fb_project") || "");
+      const [fbUserKey, setFbUserKey] = useState(localStorage.getItem("aria_fb_user") || "principal");
+      const [fbApiKey, setFbApiKey] = useState(localStorage.getItem("aria_fb_key") || "");
+
+      // Ajustes & Perfil do Utilizador
+      const [showProfileModal, setShowProfileModal] = useState(false);
+      const [cfgNomeUsuario, setCfgNomeUsuario] = useState("");
+      const [cfgNomeMascote, setCfgNomeMascote] = useState("Aria");
+      const [cfgMascote, setCfgMascote] = useState("🐱");
+      const [cfgTomVoz, setCfgTomVoz] = useState("amigavel");
+      const [cfgDiaPag, setCfgDiaPag] = useState(5);
+      const [cfgCofrinho, setCfgCofrinho] = useState("Caixinha Nubank ✨");
+      const [cfgRenda, setCfgRenda] = useState(4200);
+      const [cfgMeta, setCfgMeta] = useState(20);
+      const [cfgTetoPeq, setCfgTetoPeq] = useState(380);
+      const [invValor, setInvValor] = useState(100);
+      const [newCardName, setNewCardName] = useState("");
+      const [newCardLimit, setNewCardLimit] = useState(2000);
+      const [newCardClose, setNewCardClose] = useState(15);
+
+      const showToast = (msg) => {
+        setToast(msg);
+        setTimeout(() => setToast(null), 4000);
+      };
+
+      const fetchDashboard = async (targetMes = anoMes) => {
+        const params = new URLSearchParams();
+        if (targetMes) params.set("ano_mes", targetMes);
+        params.set("orcamento_dividas", String(orcamentoDividas));
+        params.set("estrategia_dividas", estrategiaDividas);
+        const res = await fetch(`/api/dashboard?${params.toString()}`);
+        if (res.status === 401) {
+          setAuthUser(null);
+          setData(null);
+          return;
+        }
+        const json = await res.json();
+        setData(json);
+        setPlanoResgate(json.resgate_dividas);
+        if (!anoMes) setAnoMes(json.ano_mes);
+        if (!selectedCardId && json.contas?.length > 0) {
+          setSelectedCardId(json.contas[0].id);
+        }
+        if (json.configuracoes) {
+          setCfgNomeUsuario(json.configuracoes.nome_usuario || "");
+          setCfgNomeMascote(json.configuracoes.nome_mascote || "Aria");
+          setCfgMascote(json.configuracoes.mascote_preferido || "🐱");
+          setCfgTomVoz(json.configuracoes.tom_voz || "amigavel");
+          setCfgDiaPag(json.configuracoes.dia_pagamento || 5);
+          setCfgCofrinho(json.configuracoes.banco_cofrinho || "Caixinha Nubank ✨");
+          setCfgRenda(json.configuracoes.renda_mensal);
+          setCfgMeta(json.configuracoes.meta_economia);
+          setCfgTetoPeq(json.configuracoes.limite_pequenos_gastos);
+        }
+      };
+
+      const handleLogout = async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        setShowProfileModal(false);
+        setAuthUser(null);
+        setData(null);
+        setTemUsuario(true);
+      };
+
+      useEffect(() => {
+        (async () => {
+          try {
+            const r = await fetch("/api/auth/me");
+            const j = await r.json();
+            setTemUsuario(Boolean(j.tem_usuario));
+            if (j.autenticado && j.usuario) {
+              setAuthUser(j.usuario);
+              await fetchDashboard("");
+            }
+          } finally {
+            setAuthChecked(true);
+          }
+        })();
+      }, []);
+
+      // Recalcula simulador de dívidas em tempo real ao mexer no slider ou estratégia
+      useEffect(() => {
+        if (!data) return;
+        const timer = setTimeout(async () => {
+          const r = await fetch(
+            `/api/dividas/plano?orcamento=${orcamentoDividas}&estrategia=${estrategiaDividas}`
+          );
+          if (r.ok) setPlanoResgate(await r.json());
+        }, 100);
+        return () => clearTimeout(timer);
+      }, [orcamentoDividas, estrategiaDividas]);
+
+      useEffect(() => {
+        if (screen === "aria" && chatEndRef.current) {
+          chatEndRef.current.scrollIntoView({ behavior: "smooth" });
+        }
+      }, [chatMessages, screen]);
+
+      useEffect(() => {
+        if (!magicText.trim()) {
+          setPreviewData(null);
+          return;
+        }
+        const timer = setTimeout(async () => {
+          const r = await fetch(`/api/preview-magico?texto=${encodeURIComponent(magicText)}`);
+          const j = await r.json();
+          setPreviewData(j.valido ? j : null);
+        }, 80);
+        return () => clearTimeout(timer);
+      }, [magicText]);
+
+      const toggleTheme = () => {
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        const sysDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const currentRendered =
+          meta.content === "dark" ? "dark" : meta.content === "light" ? "light" : sysDark ? "dark" : "light";
+        const target = currentRendered === "dark" ? "light" : "dark";
+        const sysScheme = sysDark ? "dark" : "light";
+
+        if (target === sysScheme) {
+          localStorage.removeItem("color-scheme");
+          meta.content = "light dark";
+          setScheme(target);
+        } else {
+          localStorage.setItem("color-scheme", target);
+          meta.content = target;
+          setScheme(target);
+        }
+      };
+
+      const handleSalvarPerfil = async (e) => {
+        if (e) e.preventDefault();
+        const res = await fetch("/api/configuracoes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nome_usuario: cfgNomeUsuario.trim(),
+            nome_mascote: cfgNomeMascote.trim() || "Aria",
+            mascote_preferido: cfgMascote,
+            tom_voz: cfgTomVoz,
+            dia_pagamento: Number(cfgDiaPag),
+            renda_mensal: Number(cfgRenda),
+            meta_economia: Number(cfgMeta),
+            banco_cofrinho: cfgCofrinho.trim() || "Cofrinho",
+            limite_pequenos_gastos: Number(cfgTetoPeq),
+          }),
+        });
+        if (res.ok) {
+          setShowProfileModal(false);
+          showToast(`✨ Perfil e configurações guardados com sucesso!`);
+          fetchDashboard(anoMes);
+        }
+      };
+
+      // #2: Executar Virada do Mês
+      const handleVirarMes = async (incluirAssinaturas = true) => {
+        const res = await fetch("/api/virar-mes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ano_mes: anoMes,
+            incluir_assinaturas: incluirAssinaturas,
+          }),
+        });
+        if (res.ok) {
+          const j = await res.json();
+          showToast(`⚡ Mês virado! ${j.itens_lancados} contas fixas aplicadas (R$ ${j.total_lancado.toFixed(2)}).`);
+          fetchDashboard(anoMes);
+        }
+      };
+
+      // #3: Amortizar Dívida
+      const handleAmortizarDivida = async (divida, valor) => {
+        const res = await fetch(`/api/dividas/${divida.id}/amortizar`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ valor: Number(valor) }),
+        });
+        if (res.ok) {
+          showToast(`🔥 Pagaste R$ ${Number(valor).toFixed(2)} em '${divida.nome}'! Menos um peso!`);
+          fetchDashboard(anoMes);
+        }
+      };
+
+      const handleAdicionarDivida = async (e) => {
+        e.preventDefault();
+        if (!novaDivNome.trim()) return;
+        await fetch("/api/dividas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nome: novaDivNome.trim(),
+            valor_total: Number(novaDivTotal),
+            juros_mensal: Number(novaDivJuros),
+            parcela_minima: Number(novaDivMin),
+          }),
+        });
+        setNovaDivNome("");
+        showToast("📌 Dívida adicionada ao Plano de Resgate!");
+        fetchDashboard(anoMes);
+      };
+
+      // #5: Exportar & Importar Backup JSON
+      const handleExportBackup = async () => {
+        const r = await fetch("/api/sync/export");
+        const snap = await r.json();
+        const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `aria_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        showToast("💾 Backup completo (.json) descarregado!");
+      };
+
+      const handleImportBackup = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const snapshot = JSON.parse(text);
+          const res = await fetch("/api/sync/import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ snapshot }),
+          });
+          if (res.ok) {
+            showToast("☁️ Backup restaurado com sucesso!");
+            fetchDashboard(anoMes);
+          } else {
+            showToast("⚠️ Ficheiro de backup inválido.");
+          }
+        } catch {
+          showToast("⚠️ Erro ao ler o ficheiro JSON.");
+        }
+      };
+
+      const handleFirebaseSync = async (direcao) => {
+        if (!fbProjectId.trim()) {
+          showToast("⚠️ Informa o Firebase Project ID primeiro.");
+          return;
+        }
+        localStorage.setItem("aria_fb_project", fbProjectId.trim());
+        localStorage.setItem("aria_fb_user", fbUserKey.trim() || "principal");
+        localStorage.setItem("aria_fb_key", fbApiKey.trim());
+
+        const res = await fetch(`/api/sync/firebase/${direcao}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project_id: fbProjectId.trim(),
+            user_key: fbUserKey.trim() || "principal",
+            api_key: fbApiKey.trim() || null,
+          }),
+        });
+        const j = await res.json();
+        if (res.ok) {
+          showToast(
+            direcao === "push"
+              ? `⬆️ Sincronizado na nuvem Firebase (${j.exportado_em})!`
+              : `⬇️ Dados baixados da nuvem Firebase!`
+          );
+          if (direcao === "pull") fetchDashboard(anoMes);
+        } else {
+          showToast(`⚠️ ${j.detail || "Falha na sincronização Firebase"}`);
+        }
+      };
+
+      const sendToAria = async (textOverride) => {
+        const msg = (typeof textOverride === "string" ? textOverride : chatInput).trim();
+        if (!msg) return;
+        setChatMessages((prev) => [...prev, { role: "user", text: msg }]);
+        setChatInput("");
+
+        const res = await fetch("/api/aria/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mensagem: msg,
+            conta_padrao_id: selectedCardId ? Number(selectedCardId) : null,
+            ano_mes: anoMes || null,
+          }),
+        });
+        const json = await res.json();
+        setChatMessages((prev) => [
+          ...prev,
+          { role: "aria", text: json.resposta, decisao: json.decisao || null },
+        ]);
+        if (json.acao_executada) fetchDashboard(anoMes);
+      };
+
+      const handleSmartBarSubmit = async (customText) => {
+        const txt = (typeof customText === "string" ? customText : magicText).trim();
+        if (!txt) return;
+
+        const txtL = txt.toLowerCase();
+        if (
+          txtL.includes("?") ||
+          txtL.startsWith("posso") ||
+          txtL.startsWith("como ") ||
+          txtL.startsWith("qual ") ||
+          txtL.startsWith("onde ") ||
+          txtL.startsWith("da pra") ||
+          txtL.startsWith("dá pra")
+        ) {
+          setMagicText("");
+          setPreviewData(null);
+          setScreen("aria");
+          sendToAria(txt);
+          return;
+        }
+
+        if (!selectedCardId) return;
+        const res = await fetch("/api/despesa-magica", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texto: txt, conta_id: Number(selectedCardId) }),
+        });
+        if (res.ok) {
+          const j = await res.json();
+          setMagicText("");
+          setPreviewData(null);
+          if (j.qtd_lancada > 1) {
+            showToast(`✅ ${j.qtd_lancada} gastos anotados de uma vez!`);
+          } else {
+            const saltoMsg = j.resultado.salto_fatura_aplicado ? " · 🦘 Salto de Fatura p/ próximo mês!" : "";
+            showToast(`✅ ${j.parsed.descricao} (R$ ${j.parsed.valor.toFixed(2)}) anotado no ${j.resultado.conta_nome}${saltoMsg}`);
+          }
+          fetchDashboard(anoMes);
+        } else {
+          showToast("Escreve um gasto (ex: '25 uber') ou uma pergunta (ex: 'Posso comprar 400 4x tenis?')");
+        }
+      };
+
+      const handleConfirmDecisao = async (dec) => {
+        const res = await fetch("/api/despesa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            valor: dec.valor,
+            descricao: dec.descricao,
+            conta_id: dec.conta_sugerida_id || Number(selectedCardId),
+            parcelas: dec.parcelas,
+            categoria_pote: dec.pote,
+          }),
+        });
+        if (res.ok) {
+          showToast(`✅ Compra registada no ${dec.conta_sugerida_nome}!`);
+          fetchDashboard(anoMes);
+        }
+      };
+
+      const handleCyclePote = async (tx) => {
+        const ordem = ["Essenciais", "Lazer", "Futuro"];
+        const prox = ordem[(ordem.indexOf(tx.categoria_pote) + 1) % ordem.length];
+        await fetch(`/api/transacoes/${tx.id}/pote?novo_pote=${encodeURIComponent(prox)}`, { method: "POST" });
+        showToast(`🔄 Movido para Pote ${prox}!`);
+        fetchDashboard(anoMes);
+      };
+
+      const handlePayTx = async (id) => {
+        await fetch(`/api/transacoes/${id}/pagar`, { method: "POST" });
+        showToast("✅ Marcado como pago!");
+        fetchDashboard(anoMes);
+      };
+
+      const handleDeleteTx = async (id) => {
+        await fetch(`/api/transacoes/${id}`, { method: "DELETE" });
+        showToast("🗑️ Gasto apagado.");
+        fetchDashboard(anoMes);
+      };
+
+      const handlePayMonthInvoice = async () => {
+        await fetch(`/api/fatura/pagar-mes?ano_mes=${encodeURIComponent(anoMes)}`, { method: "POST" });
+        showToast("🎉 Fatura do mês paga!");
+        fetchDashboard(anoMes);
+      };
+
+      const handleAnteciparParcelamento = async (plano) => {
+        await fetch("/api/parcelamentos/antecipar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids_pendentes: plano.ids_pendentes }),
+        });
+        showToast(`🎉 ${plano.nome_base} quitado! Libertaste +R$ ${plano.valor_parcela.toFixed(0)}/mês!`);
+        fetchDashboard(anoMes);
+      };
+
+      if (!authChecked) {
+        return (
+          <div className="min-h-screen flex items-center justify-center text-base font-bold">
+            A verificar sessão... 🔒
+          </div>
+        );
+      }
+
+      if (!authUser) {
+        return (
+          <AuthScreen
+            temUsuario={temUsuario}
+            onSuccess={(user) => {
+              setAuthUser(user);
+              setTemUsuario(true);
+              fetchDashboard("");
+            }}
+          />
+        );
+      }
+
+      if (!data) {
+        return (
+          <div className="min-h-screen flex items-center justify-center text-base font-bold">
+            A abrir a Aria... 🐱✨
+          </div>
+        );
+      }
+
+      const {
+        oxigenio,
+        burn_rate,
+        potes,
+        guardiao,
+        insights = [],
+        virada_mes = { aplicada: true, despesas_fixas: [], qtd_fixas: 0, total_fixas: 0 },
+        sync_info = { lan_url: "http://localhost:8501" },
+        mapa_carga,
+        parcelamentos_ativos = [],
+        assinaturas = { itens: [], custo_mensal: 0, custo_anual: 0 },
+        contas,
+        transacoes,
+        configuracoes,
+      } = data;
+
+      const resgate = planoResgate || data.resgate_dividas;
+      const preview = previewData?.parsed || null;
+      const pendentesCount = transacoes.filter((t) => t.status === "Pendente").length;
+      const maxCarga = Math.max(800, ...mapa_carga.map((m) => m.total_pendente));
+
+      return (
+        <div className="max-w-3xl mx-auto px-4 py-6 pb-20 space-y-5">
+          
+          {toast && (
+            <div className="fixed bottom-6 right-6 z-50 app-card px-5 py-3.5 border-2 border-indigo-500 text-sm font-bold shadow-2xl">
+              {toast}
+            </div>
+          )}
+
+          {/* MODAL DE CONFIGURAÇÕES & PERFIL (NOME, MASCOTE, TOM DE VOZ, RENDA) */}
+          {showProfileModal && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4"
+              style={{ background: "rgba(0,0,0,0.68)", backdropFilter: "blur(6px)" }}
+              onClick={() => setShowProfileModal(false)}
+            >
+              <div
+                className="app-card p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-5 fade-screen"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-slate-500/20 pb-3">
+                  <div>
+                    <h2 className="text-lg font-extrabold">👤 Meu Perfil & Configurações</h2>
+                    <p className="text-xs muted-text">Personaliza o teu nome, o teu mascote e as tuas metas.</p>
+                  </div>
+                  <button
+                    onClick={() => setShowProfileModal(false)}
+                    className="app-sub text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <form onSubmit={handleSalvarPerfil} className="space-y-4">
+                  {/* Nome do Utilizador & Nome do Mascote */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-bold muted-text block mb-1">O Teu Nome</label>
+                      <input
+                        type="text"
+                        value={cfgNomeUsuario}
+                        onChange={(e) => setCfgNomeUsuario(e.target.value)}
+                        placeholder="Ex: Pablo"
+                        className="w-full app-sub text-sm font-bold px-3.5 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold muted-text block mb-1">Nome do Teu Mascote</label>
+                      <input
+                        type="text"
+                        value={cfgNomeMascote}
+                        onChange={(e) => setCfgNomeMascote(e.target.value)}
+                        placeholder="Ex: Aria, Mochi, Pipo"
+                        className="w-full app-sub text-sm font-bold px-3.5 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Seletor Visual de Mascote */}
+                  <div>
+                    <label className="text-xs font-bold muted-text block mb-2">Escolhe o Teu Mascote Guardião</label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { emoji: "🐱", label: "Gatinha" },
+                        { emoji: "🐻", label: "Ursinho" },
+                        { emoji: "🐷", label: "Porquinho" },
+                        { emoji: "🐹", label: "Capivara" },
+                        { emoji: "🦊", label: "Raposa" },
+                        { emoji: "🐶", label: "Cachorro" },
+                        { emoji: "🐼", label: "Panda" },
+                        { emoji: "🦉", label: "Coruja" },
+                      ].map((m) => (
+                        <button
+                          key={m.emoji}
+                          type="button"
+                          onClick={() => setCfgMascote(m.emoji)}
+                          className={`p-2.5 rounded-2xl flex flex-col items-center gap-1 transition cursor-pointer border ${
+                            cfgMascote === m.emoji
+                              ? "border-indigo-500 bg-indigo-500/20 ring-2 ring-indigo-500/40"
+                              : "app-sub hover:opacity-85"
+                          }`}
+                        >
+                          <span className="text-2xl">{m.emoji}</span>
+                          <span className="text-xs font-bold">{m.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Tom de Voz / Personalidade */}
+                  <div>
+                    <label className="text-xs font-bold muted-text block mb-1.5">Personalidade do Mascote</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: "sincerao", label: "😈 Sincerão" },
+                        { id: "amigavel", label: "🌸 Amigável" },
+                        { id: "direto", label: "📊 Direto" },
+                      ].map((tom) => (
+                        <button
+                          key={tom.id}
+                          type="button"
+                          onClick={() => setCfgTomVoz(tom.id)}
+                          className={`py-2 px-2 rounded-xl text-xs font-extrabold cursor-pointer border ${
+                            cfgTomVoz === tom.id
+                              ? "border-indigo-500 bg-indigo-600 text-white"
+                              : "app-sub hover:opacity-85"
+                          }`}
+                        >
+                          {tom.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Renda, Dia de Pagamento, Teto < R$ 30 & Cofrinho */}
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="text-xs font-bold muted-text block mb-1">Renda Mensal (R$)</label>
+                      <input
+                        type="number"
+                        step="50"
+                        value={cfgRenda}
+                        onChange={(e) => setCfgRenda(e.target.value)}
+                        className="w-full app-sub text-sm font-bold px-3.5 py-2.5 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold muted-text block mb-1">Dia do Salário</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="31"
+                        value={cfgDiaPag}
+                        onChange={(e) => setCfgDiaPag(e.target.value)}
+                        className="w-full app-sub text-sm font-bold px-3.5 py-2.5 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold muted-text block mb-1">Teto Gastos &lt; R$ 30 (R$)</label>
+                      <input
+                        type="number"
+                        step="25"
+                        value={cfgTetoPeq}
+                        onChange={(e) => setCfgTetoPeq(e.target.value)}
+                        className="w-full app-sub text-sm font-bold px-3.5 py-2.5 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold muted-text block mb-1">Meta Cofrinho: {cfgMeta}%</label>
+                      <input
+                        type="range"
+                        min="5"
+                        max="50"
+                        value={cfgMeta}
+                        onChange={(e) => setCfgMeta(e.target.value)}
+                        className="w-full mt-2"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold muted-text block mb-1">Nome do Teu Cofrinho</label>
+                    <input
+                      type="text"
+                      value={cfgCofrinho}
+                      onChange={(e) => setCfgCofrinho(e.target.value)}
+                      placeholder="Ex: Caixinha Nubank"
+                      className="w-full app-sub text-sm font-bold px-3.5 py-2.5 rounded-xl"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm shadow-lg cursor-pointer"
+                  >
+                    💾 Guardar Meu Perfil & Configurações
+                  </button>
+
+                  <div className="pt-2 border-t border-slate-500/20 flex items-center justify-between text-xs">
+                    <span className="muted-text">Sessão: <b>{authUser?.email}</b></span>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="font-extrabold px-3.5 py-2 rounded-xl bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                    >
+                      🚪 Sair da Conta
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* CABEÇALHO LIMPO */}
+          <header className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={() => setShowProfileModal(true)}
+                className="w-11 h-11 rounded-2xl app-sub flex items-center justify-center text-2xl cursor-pointer hover:border-indigo-400 transition"
+                title="Alterar mascote e perfil"
+              >
+                {configuracoes.mascote_preferido}
+              </button>
+              <div>
+                <div className="text-lg font-extrabold tracking-tight leading-none">
+                  {configuracoes.nome_usuario
+                    ? `Olá, ${configuracoes.nome_usuario}!`
+                    : (configuracoes.nome_mascote || "Aria")}
+                </div>
+                <div className="text-xs muted-text mt-0.5">
+                  {configuracoes.nome_mascote || "Aria"} · Assistente Financeira
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={anoMes}
+                onChange={(e) => {
+                  setAnoMes(e.target.value);
+                  fetchDashboard(e.target.value);
+                }}
+                className="app-sub text-xs font-bold px-3 py-2 rounded-xl focus:outline-none cursor-pointer"
+              >
+                {data.opcoes_meses.map((m) => (
+                  <option key={m.valor} value={m.valor}>
+                    📅 {m.label} {m.atual ? "(Atual)" : ""}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                onClick={() => setShowProfileModal(true)}
+                className="app-sub text-xs font-extrabold px-3 py-2 rounded-xl hover:border-indigo-400 cursor-pointer"
+                title="Configurar nome, mascote e metas"
+              >
+                👤 Perfil
+              </button>
+
+              <button
+                onClick={toggleTheme}
+                className="app-sub text-xs font-bold px-3 py-2 rounded-xl hover:opacity-80 cursor-pointer"
+                title="Alternar Modo Black / Claro"
+              >
+                {scheme === "light" ? "☀️" : "🌙"}
+              </button>
+            </div>
+          </header>
+
+          {/* MENU PRINCIPAL: 5 ECRÃS CLAROS */}
+          <nav className="grid grid-cols-5 gap-1.5 app-sub p-1.5 rounded-2xl">
+            {[
+              { id: "hoje", icon: "🏠", label: "Hoje" },
+              { id: "aria", icon: "✨", label: "Aria IA" },
+              { id: "resgate", icon: "🔥", label: "Resgate" },
+              { id: "faturas", icon: "💳", label: "Faturas" },
+              { id: "extrato", icon: "⚙️", label: "Ajustes" },
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setScreen(item.id)}
+                className={`py-2.5 px-1.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1 cursor-pointer ${
+                  screen === item.id
+                    ? "bg-indigo-600 text-white shadow-md"
+                    : "hover:opacity-80"
+                }`}
+              >
+                <span>{item.icon}</span>
+                <span className="truncate">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          {/* =========================================================
+              ECRÃ 1: HOJE (VIRADA DO MÊS + FÔLEGO + BARRA + POTES)
+             ========================================================= */}
+          {screen === "hoje" && (
+            <div className="space-y-5 fade-screen">
+              
+              {/* #2: BANNER INTELIGENTE DE VIRADA DO MÊS (Só aparece se contas fixas ainda não entraram!) */}
+              {!virada_mes.aplicada && virada_mes.qtd_fixas > 0 && (
+                <div className="app-card p-5 border-indigo-500/50 bg-indigo-500/10 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-extrabold text-indigo-300">
+                      🔄 Virada de Mês: Contas Fixas de {virada_mes.label_mes} pendentes
+                    </div>
+                    <p className="text-xs muted-text mt-0.5">
+                      Tens <b>{virada_mes.qtd_fixas} contas fixas</b> (R$ {virada_mes.total_fixas.toFixed(0)}) ainda fora deste mês. Aplica agora para veres o teu fôlego real!
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleVirarMes(true)}
+                      className="text-xs font-extrabold px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
+                    >
+                      ⚡ Aplicar Fixas + Assinaturas
+                    </button>
+                    <button
+                      onClick={() => handleVirarMes(false)}
+                      className="text-xs font-bold px-3 py-2.5 rounded-xl app-sub cursor-pointer"
+                    >
+                      Só Fixas
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 1. FÔLEGO DIÁRIO + BARRA DE ENERGIA (HP) */}
+              <div className="app-card p-6 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider muted-text">
+                      Quanto podes gastar hoje ({data.label_mes})
+                    </span>
+                    <div className="text-3xl font-extrabold mt-1" style={{ color: oxigenio.cor_hex }}>
+                      R$ {oxigenio.orcamento_diario_livre.toFixed(0)} <span className="text-base font-bold muted-text">/ dia livre</span>
+                    </div>
+                    <div className="text-xs font-semibold mt-1 muted-text">
+                      Saldo livre no mês: <b style={{ color: "var(--text-main)" }}>R$ {oxigenio.oxigenio_restante.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</b> · Faltam {oxigenio.dias_restantes} dias
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => setScreen("aria")}
+                    className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl shrink-0 cursor-pointer hover:scale-105 transition"
+                    style={{ background: guardiao.cor_fundo, border: `1.5px solid ${guardiao.cor_borda}` }}
+                    title="Conversar com a Aria"
+                  >
+                    {guardiao.expressao}
+                  </button>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs font-bold mb-1.5">
+                    <span className="muted-text">Oxigénio Financeiro (HP)</span>
+                    <span style={{ color: oxigenio.cor_hex }}>{oxigenio.hp_percent.toFixed(0)}% livre</span>
+                  </div>
+                  <div className="w-full h-3.5 rounded-full bg-slate-700/30 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ width: `${Math.max(4, oxigenio.hp_percent)}%`, background: oxigenio.cor_hex }}
+                    />
+                  </div>
+                </div>
+
+                {insights.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    {insights.map((ins, i) => (
+                      <div key={i} className="app-sub p-3 rounded-2xl space-y-1">
+                        <div className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: ins.cor }}>
+                          <span>{ins.icone}</span>
+                          <span className="truncate">{ins.titulo}</span>
+                        </div>
+                        <p className="text-xs muted-text leading-snug">{ins.texto}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 2. BARRA INTELIGENTE: ANOTA GASTOS OU RESPONDE "POSSO COMPRAR?" */}
+              <div className="app-card p-6 space-y-4">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h2 className="text-base font-extrabold">✨ Anotar gasto ou perguntar à Aria</h2>
+                  <button
+                    onClick={() => {
+                      setScreen("aria");
+                      sendToAria("Posso comprar um tênis de 400 em 4x?");
+                    }}
+                    className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 cursor-pointer"
+                  >
+                    🔮 Testar "Posso comprar?"
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {contas.map((c) => {
+                    const active = c.id === Number(selectedCardId);
+                    const info = c.fechamento_info || {};
+                    return (
+                      <button
+                        key={c.id}
+                        onClick={() => setSelectedCardId(c.id)}
+                        className={`p-3 rounded-2xl text-left transition cursor-pointer border ${
+                          active
+                            ? "border-indigo-500 bg-indigo-500/15 ring-2 ring-indigo-500/30"
+                            : "app-sub hover:opacity-85"
+                        }`}
+                      >
+                        <div className="font-extrabold text-xs truncate">{c.nome_banco}</div>
+                        <div className="text-xs mt-1 font-semibold" style={{ color: info.cor_txt }}>
+                          {c.tipo_conta === "Crédito"
+                            ? info.salto_ativo
+                              ? "✨ Só cai no próx. mês!"
+                              : `Cai neste mês (fecha ${c.dia_fechamento})`
+                            : "Sai na hora (Pix/Débito)"}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={magicText}
+                    onChange={(e) => setMagicText(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleSmartBarSubmit()}
+                    placeholder="Ex: '25 uber no nubank'  ou  'Posso comprar 500 5x fone?'"
+                    className="flex-1 app-sub text-sm px-4 py-3.5 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    onClick={() => handleSmartBarSubmit()}
+                    className="px-5 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm cursor-pointer shrink-0"
+                  >
+                    Enviar
+                  </button>
+                </div>
+
+                {preview ? (
+                  <div className="text-xs font-semibold text-emerald-400 px-1">
+                    ✨ Detetado: <b>{preview.descricao}</b> — {preview.parcelas}x de{" "}
+                    <b>R$ {(preview.valor / preview.parcelas).toFixed(2)}</b> no pote <b>{preview.categoria_pote}</b>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs muted-text">1-Toque:</span>
+                    {[
+                      { label: "☕ R$ 15 Café", cmd: "15 cafe" },
+                      { label: "🚗 R$ 25 Uber", cmd: "25 uber" },
+                      { label: "🍔 R$ 40 iFood", cmd: "40 ifood" },
+                      { label: "🛒 R$ 100 Mercado", cmd: "100 mercado" },
+                    ].map((chip) => (
+                      <button
+                        key={chip.cmd}
+                        onClick={() => handleSmartBarSubmit(chip.cmd)}
+                        className="app-sub text-xs font-semibold px-3 py-1.5 rounded-xl hover:border-indigo-400 cursor-pointer"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. OS 3 POTES CLICÁVEIS */}
+              <div className="space-y-2.5">
+                <div className="flex justify-between items-baseline px-1">
+                  <h2 className="text-base font-extrabold">🏺 Os Teus 3 Potes do Mês</h2>
+                  <span className="text-xs muted-text">Clica num pote para ver os gastos dele</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  {[
+                    { key: "Essenciais", nome: "🏠 Casa & Contas", cor: "#60A5FA", isMeta: false },
+                    { key: "Lazer", nome: "🍕 Lazer & Mimos", cor: "#F472B6", isMeta: false },
+                    { key: "Futuro", nome: "🐷 Cofrinho", cor: "#FBBF24", isMeta: true },
+                  ].map((p) => {
+                    const d = potes[p.key];
+                    const statusFrase = p.isMeta
+                      ? d.disponivel > 0
+                        ? `Faltam R$ ${d.disponivel.toFixed(0)}`
+                        : "Meta batida! 🏆"
+                      : d.disponivel >= 0
+                      ? `Livre: R$ ${d.disponivel.toFixed(0)}`
+                      : `Passou R$ ${Math.abs(d.disponivel).toFixed(0)}`;
+
+                    return (
+                      <div
+                        key={p.key}
+                        onClick={() => setSelectedPotModal(selectedPotModal === p.key ? null : p.key)}
+                        className={`app-card p-4 flex items-center gap-3.5 cursor-pointer transition hover:border-indigo-400 ${
+                          selectedPotModal === p.key ? "ring-2 ring-indigo-500" : ""
+                        }`}
+                      >
+                        <div className="jar-simple" style={{ borderColor: `${p.cor}88` }}>
+                          <div className="jar-fill" style={{ height: `${d.enchimento_visual}%`, background: p.cor }} />
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold muted-text">{p.nome}</div>
+                          <div className="text-base font-extrabold mt-0.5" style={{ color: p.cor }}>
+                            {statusFrase}
+                          </div>
+                          <div className="text-xs muted-text mt-0.5">
+                            R$ {d.atual.toFixed(0)} de R$ {d.teto.toFixed(0)} ({d.enchimento_pct.toFixed(0)}%)
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {selectedPotModal && (
+                  <div className="app-card p-5 space-y-3 fade-screen">
+                    <div className="flex justify-between items-center">
+                      <span className="font-extrabold text-sm">
+                        🔎 Gastos no Pote {selectedPotModal} ({data.label_mes}):
+                      </span>
+                      <button
+                        onClick={() => setSelectedPotModal(null)}
+                        className="text-xs font-bold px-2.5 py-1 rounded-lg app-sub cursor-pointer"
+                      >
+                        ✕ Fechar
+                      </button>
+                    </div>
+                    {transacoes.filter((t) => t.categoria_pote === selectedPotModal).length === 0 ? (
+                      <p className="text-xs muted-text">Nenhum gasto neste pote ainda.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {transacoes
+                          .filter((t) => t.categoria_pote === selectedPotModal)
+                          .map((t) => (
+                            <div key={t.id} className="app-sub px-3.5 py-2.5 rounded-xl flex justify-between text-xs">
+                              <span className="font-bold">{t.descricao}</span>
+                              <span className="font-extrabold">R$ {Number(t.valor).toFixed(2)}</span>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+            </div>
+          )}
+
+          {/* =========================================================
+              ECRÃ 2: ARIA IA (CHAT INTELIGENTE + DECISÃO DE COMPRA)
+             ========================================================= */}
+          {screen === "aria" && (
+            <div className="app-card p-5 space-y-4 fade-screen">
+              <div className="flex items-center justify-between border-b border-slate-500/20 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 flex items-center justify-center text-2xl">
+                    {configuracoes.mascote_preferido}
+                  </div>
+                  <div>
+                    <div className="font-extrabold text-sm">Aria • Conselheira Financeira</div>
+                    <div className="text-xs text-emerald-400 font-semibold">● Online · Conectada às tuas faturas reais</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  "Como estou esse mês?",
+                  "Qual o melhor cartão hoje?",
+                  "Posso comprar um tênis de 400 em 4x?",
+                  "Gastei 28 no uber no nubank",
+                ].map((sug) => (
+                  <button
+                    key={sug}
+                    onClick={() => sendToAria(sug)}
+                    className="app-sub text-xs font-semibold px-3 py-1.5 rounded-xl hover:border-indigo-400 cursor-pointer"
+                  >
+                    💬 {sug}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                {chatMessages.map((m, idx) => (
+                  <div key={idx} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+                    <div
+                      className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                        m.role === "user"
+                          ? "bg-indigo-600 text-white rounded-br-sm"
+                          : "app-sub rounded-bl-sm"
+                      }`}
+                    >
+                      <div dangerouslySetInnerHTML={{ __html: formatSimpleMarkdown(m.text) }} />
+
+                      {m.decisao && (
+                        <div className="mt-3 pt-2.5 border-t border-slate-500/20 flex flex-wrap gap-2">
+                          <button
+                            onClick={() => handleConfirmDecisao(m.decisao)}
+                            className="text-xs font-extrabold px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                          >
+                            ✅ Registar mesmo assim ({m.decisao.parcelas}x no {m.decisao.conta_sugerida_nome})
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && sendToAria()}
+                  placeholder="Pergunta algo ou anota um gasto (ex: 'Posso comprar 600 em 3x?')"
+                  className="flex-1 app-sub text-sm px-4 py-3 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  onClick={() => sendToAria()}
+                  className="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm cursor-pointer"
+                >
+                  Enviar
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================
+              ECRÃ 3: #3 MODO RESGATE DE DÍVIDAS (AVALANCHE / BOLA DE NEVE)
+             ========================================================= */}
+          {screen === "resgate" && resgate && (
+            <div className="space-y-5 fade-screen">
+              
+              {/* Painel de Liberdade Financeira */}
+              <div className="app-card p-6 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-rose-400">
+                      🔥 Plano de Resgate de Dívidas
+                    </span>
+                    <div className="text-3xl font-extrabold mt-1">
+                      Livre em <span className="text-emerald-400">{resgate.mes_liberdade}</span>
+                    </div>
+                    <div className="text-xs muted-text mt-1">
+                      Falta quitar <b style={{ color: "var(--text-main)" }}>R$ {resgate.total_restante.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</b> · {resgate.meses_para_liberdade} meses neste ritmo · Juros est.: R$ {resgate.juros_totais_estimados.toFixed(0)}
+                    </div>
+                  </div>
+
+                  {resgate.economia_juros_vs_outra > 0 && (
+                    <span className="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      💰 Poupa R$ {resgate.economia_juros_vs_outra.toFixed(0)} em juros vs outro método
+                    </span>
+                  )}
+                </div>
+
+                {/* Progresso Geral */}
+                <div>
+                  <div className="flex justify-between text-xs font-bold mb-1.5">
+                    <span className="muted-text">Progresso de Quitação</span>
+                    <span className="text-emerald-400">{resgate.progresso_pct}% já quitado</span>
+                  </div>
+                  <div className="w-full h-3 rounded-full bg-slate-700/30 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${Math.max(4, resgate.progresso_pct)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Controles: Estratégia + Slider de Orçamento Mensal */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="app-sub p-3.5 rounded-2xl space-y-2">
+                    <div className="text-xs font-bold muted-text">Estratégia de Ataque</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => setEstrategiaDividas("avalanche")}
+                        className={`text-xs font-extrabold py-2 px-2 rounded-xl cursor-pointer transition ${
+                          estrategiaDividas === "avalanche"
+                            ? "bg-indigo-600 text-white"
+                            : "bg-slate-800/40 hover:opacity-80"
+                        }`}
+                      >
+                        ⚡ Avalanche (Maior Juro)
+                      </button>
+                      <button
+                        onClick={() => setEstrategiaDividas("bola_de_neve")}
+                        className={`text-xs font-extrabold py-2 px-2 rounded-xl cursor-pointer transition ${
+                          estrategiaDividas === "bola_de_neve"
+                            ? "bg-indigo-600 text-white"
+                            : "bg-slate-800/40 hover:opacity-80"
+                        }`}
+                      >
+                        ❄️ Bola de Neve (Menor Valor)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="app-sub p-3.5 rounded-2xl space-y-2">
+                    <div className="flex justify-between text-xs font-bold">
+                      <span className="muted-text">Valor mensal p/ dívidas:</span>
+                      <span className="text-indigo-400">R$ {orcamentoDividas}/mês</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={Math.max(200, Math.round(resgate.soma_minimos))}
+                      max="3000"
+                      step="50"
+                      value={orcamentoDividas}
+                      onChange={(e) => setOrcamentoDividas(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Lista Ordenada por Prioridade de Ataque */}
+              <div className="app-card p-6 space-y-3.5">
+                <h2 className="text-base font-extrabold">🎯 Ordem Exata de Ataque</h2>
+                {resgate.dividas_ordenadas.length === 0 ? (
+                  <p className="text-sm font-bold text-emerald-400">🎉 Parabéns! Estás 100% livre de dívidas!</p>
+                ) : (
+                  <div className="space-y-3">
+                    {resgate.dividas_ordenadas.map((d) => (
+                      <div
+                        key={d.id}
+                        className={`app-sub p-4 rounded-2xl space-y-2.5 ${
+                          d.prioridade === 1 ? "border-rose-500/60 ring-1 ring-rose-500/30" : ""
+                        }`}
+                      >
+                        <div className="flex flex-wrap justify-between items-start gap-2">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
+                                  d.prioridade === 1
+                                    ? "bg-rose-500/20 text-rose-400"
+                                    : "bg-slate-500/20 muted-text"
+                                }`}
+                              >
+                                {d.prioridade === 1 ? "🔥 #1 ATACAR AGORA" : `#${d.prioridade} na fila`}
+                              </span>
+                              <span className="font-extrabold text-sm">{d.nome}</span>
+                            </div>
+                            <div className="text-xs muted-text mt-1">
+                              Restam <b style={{ color: "var(--text-main)" }}>R$ {d.restante.toFixed(2)}</b> · Juros: <b className="text-rose-400">{d.juros_mensal}% a.m.</b> · Quitação est.: <b>{d.mes_quitacao_estimado}</b>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleAmortizarDivida(d, Math.min(d.restante, d.parcela_minima))}
+                              className="text-xs font-extrabold px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                            >
+                              💸 Pagar R$ {Math.min(d.restante, d.parcela_minima).toFixed(0)}
+                            </button>
+                            <button
+                              onClick={async () => {
+                                await fetch(`/api/dividas/${d.id}`, { method: "DELETE" });
+                                fetchDashboard(anoMes);
+                              }}
+                              className="text-xs font-bold px-2.5 py-2 rounded-xl bg-rose-500/20 text-rose-300 cursor-pointer"
+                              title="Remover dívida"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="w-full h-2 rounded-full bg-slate-700/40 overflow-hidden">
+                          <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${d.progresso_pct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Cadastrar Nova Dívida */}
+                <form onSubmit={handleAdicionarDivida} className="app-sub p-4 rounded-2xl space-y-2.5 mt-2">
+                  <div className="text-xs font-extrabold">➕ Adicionar Dívida ao Plano</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <input
+                      type="text"
+                      value={novaDivNome}
+                      onChange={(e) => setNovaDivNome(e.target.value)}
+                      placeholder="Nome (ex: Cheque Especial)"
+                      className="sm:col-span-2 bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                    />
+                    <input
+                      type="number"
+                      value={novaDivTotal}
+                      onChange={(e) => setNovaDivTotal(e.target.value)}
+                      placeholder="Valor R$"
+                      className="bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                    />
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={novaDivJuros}
+                      onChange={(e) => setNovaDivJuros(e.target.value)}
+                      placeholder="Juros %/mês"
+                      className="bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    + Incluir no Plano de Resgate
+                  </button>
+                </form>
+              </div>
+
+            </div>
+          )}
+
+          {/* =========================================================
+              ECRÃ 4: FATURAS, PARCELAS & VILÕES INVISÍVEIS
+             ========================================================= */}
+          {screen === "faturas" && (
+            <div className="space-y-5 fade-screen">
+              
+              <div className="app-card p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-extrabold">📆 Faturas dos Próximos 6 Meses</h2>
+                  <p className="text-xs muted-text mt-0.5">Clica num mês para inspecionar o fôlego dele.</p>
+                </div>
+
+                <div className="grid grid-cols-6 gap-2.5 items-end h-44 pt-4">
+                  {mapa_carga.map((m) => {
+                    const hPct = Math.max(8, Math.round((m.total_pendente / maxCarga) * 100));
+                    const cor = m.pct_renda >= 35 ? "#F87171" : m.pct_renda >= 20 ? "#FBBF24" : "#818CF8";
+                    return (
+                      <div
+                        key={m.ano_mes}
+                        onClick={() => {
+                          setAnoMes(m.ano_mes);
+                          fetchDashboard(m.ano_mes);
+                        }}
+                        className={`flex flex-col items-center justify-end h-full cursor-pointer p-1.5 rounded-2xl ${
+                          m.ano_mes === anoMes ? "ring-2 ring-indigo-500 bg-indigo-500/10" : ""
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold mb-1">R$ {m.total_pendente.toFixed(0)}</div>
+                        <div className="w-full app-sub rounded-t-xl flex items-end overflow-hidden h-28">
+                          <div className="w-full rounded-t-xl" style={{ height: `${hPct}%`, background: cor }} />
+                        </div>
+                        <div className="text-xs font-bold mt-1.5">{m.label_mes}</div>
+                        <div className="text-xs muted-text">{m.pct_renda.toFixed(0)}%</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="app-card p-6 space-y-3.5">
+                <h2 className="text-base font-extrabold">📦 Parcelamentos Ativos (Libertar Renda)</h2>
+                {parcelamentos_ativos.length === 0 ? (
+                  <p className="text-xs muted-text">🎉 Nenhum parcelamento pendente!</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {parcelamentos_ativos.map((pl) => (
+                      <div key={`${pl.nome_base}_${pl.nome_banco}`} className="app-sub p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="font-extrabold text-sm">{pl.nome_base}</div>
+                          <div className="text-xs muted-text">
+                            Faltam <b>{pl.parcelas_restantes}x</b> de R$ {pl.valor_parcela.toFixed(2)} (Total R$ {pl.saldo_restante.toFixed(2)})
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleAnteciparParcelamento(pl)}
+                          className="text-xs font-extrabold px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                        >
+                          ⚡ Quitar (+R$ {pl.valor_parcela.toFixed(0)}/mês livres)
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="app-card p-5 space-y-3">
+                  <h3 className="text-sm font-extrabold">🕵️‍♀️ Vilões Invisíveis (&lt; R$ 30)</h3>
+                  <p className="text-xs muted-text">
+                    Projeção do mês: <b className="text-pink-400">R$ {burn_rate.projecao_mensal.toFixed(0)}</b> (Teto R$ {burn_rate.limite_seguro.toFixed(0)})
+                  </p>
+                  <div className="space-y-2">
+                    {(burn_rate.viloes_habitos || []).map((v) => (
+                      <div key={v.nome} className="app-sub px-3 py-2 rounded-xl flex justify-between text-xs">
+                        <span className="font-bold">{v.nome} ({v.qtd}x)</span>
+                        <span className="font-extrabold text-pink-400">R$ {v.total.toFixed(2)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="app-card p-5 space-y-3">
+                  <h3 className="text-sm font-extrabold">👻 Assinaturas (R$ {assinaturas.custo_anual.toFixed(0)}/ano)</h3>
+                  <div className="space-y-2">
+                    {(assinaturas.itens || []).map((sub) => (
+                      <div key={sub.id} className="app-sub px-3 py-2 rounded-xl flex justify-between items-center text-xs">
+                        <div>
+                          <div className="font-bold">{sub.nome}</div>
+                          <div className="muted-text">R$ {Number(sub.valor).toFixed(2)}/mês</div>
+                        </div>
+                        <button
+                          onClick={async () => {
+                            await fetch(`/api/assinaturas/${sub.id}`, { method: "DELETE" });
+                            showToast(`✂️ Cancelada! Poupança de R$ ${(sub.valor * 12).toFixed(0)}/ano!`);
+                            fetchDashboard(anoMes);
+                          }}
+                          className="font-bold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 cursor-pointer"
+                        >
+                          ✂️ Cortar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* =========================================================
+              ECRÃ 5: EXTRATO, CONTAS FIXAS, AJUSTES & #5 NUVEM/TELEMÓVEL
+             ========================================================= */}
+          {screen === "extrato" && (
+            <div className="space-y-5 fade-screen">
+              
+              {/* #5: SINCRONIZAÇÃO NA NUVEM & ACESSO NO TELEMÓVEL */}
+              <div className="app-card p-6 space-y-4">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold">☁️ Nuvem, Backup & Telemóvel</h2>
+                    <p className="text-xs muted-text">Usa no telemóvel pelo Wi-Fi agora mesmo ou sincroniza via Backup/Firebase.</p>
+                  </div>
+                </div>
+
+                {/* Acesso Direto no Telemóvel (Wi-Fi) */}
+                <div className="app-sub p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-extrabold text-emerald-400">📱 Abrir no Telemóvel (Mesmo Wi-Fi · Tempo Real)</div>
+                    <div className="text-sm font-extrabold mt-0.5 select-all">{sync_info.lan_url}</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard?.writeText(sync_info.lan_url);
+                      showToast("📋 Link copiado! Abre no navegador do teu telemóvel.");
+                    }}
+                    className="text-xs font-extrabold px-4 py-2 rounded-xl bg-emerald-600 text-white cursor-pointer"
+                  >
+                    📋 Copiar Link
+                  </button>
+                </div>
+
+                {/* Backup Portátil JSON + Firebase Firestore */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="app-sub p-4 rounded-2xl space-y-2.5">
+                    <div className="text-xs font-extrabold">💾 Backup Completo (.json)</div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleExportBackup}
+                        className="flex-1 text-xs font-extrabold py-2 px-3 rounded-xl bg-indigo-600 text-white cursor-pointer"
+                      >
+                        ⬇️ Baixar Backup
+                      </button>
+                      <label className="flex-1 text-center text-xs font-extrabold py-2 px-3 rounded-xl border border-indigo-500/40 text-indigo-300 cursor-pointer hover:bg-indigo-500/10">
+                        ⬆️ Restaurar
+                        <input type="file" accept=".json" onChange={handleImportBackup} className="hidden" />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="app-sub p-4 rounded-2xl space-y-2">
+                    <div className="text-xs font-extrabold">🔥 Sincronizar com Firebase Firestore</div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={fbProjectId}
+                        onChange={(e) => setFbProjectId(e.target.value)}
+                        placeholder="Firebase Project ID"
+                        className="flex-1 bg-transparent border border-slate-500/30 rounded-xl px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={fbUserKey}
+                        onChange={(e) => setFbUserKey(e.target.value)}
+                        placeholder="ID Conta"
+                        className="w-24 bg-transparent border border-slate-500/30 rounded-xl px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleFirebaseSync("push")}
+                        className="flex-1 text-xs font-extrabold py-1.5 rounded-xl bg-amber-500 text-slate-950 cursor-pointer"
+                      >
+                        ⬆️ Enviar p/ Nuvem
+                      </button>
+                      <button
+                        onClick={() => handleFirebaseSync("pull")}
+                        className="flex-1 text-xs font-extrabold py-1.5 rounded-xl border border-amber-500/40 text-amber-300 cursor-pointer"
+                      >
+                        ⬇️ Baixar da Nuvem
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* #2: GERIR CONTAS FIXAS MENSAIS */}
+              <div className="app-card p-6 space-y-3.5">
+                <h2 className="text-base font-extrabold">🔄 Contas Fixas da Virada do Mês (R$ {virada_mes.total_fixas.toFixed(0)}/mês)</h2>
+                <div className="space-y-2">
+                  {(virada_mes.despesas_fixas || []).map((f) => (
+                    <div key={f.id} className="app-sub px-3.5 py-2.5 rounded-xl flex justify-between items-center text-xs">
+                      <span><b>{f.nome}</b> · Dia {f.dia_vencimento}</span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-extrabold">R$ {Number(f.valor).toFixed(2)}</span>
+                        <button
+                          onClick={async () => {
+                            await fetch(`/api/despesas-fixas/${f.id}`, { method: "DELETE" });
+                            fetchDashboard(anoMes);
+                          }}
+                          className="text-rose-400 font-bold cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={novaFixaNome}
+                    onChange={(e) => setNovaFixaNome(e.target.value)}
+                    placeholder="Nova conta fixa (ex: Água / Condomínio)"
+                    className="flex-1 app-sub rounded-xl px-3 py-2 text-xs font-bold"
+                  />
+                  <input
+                    type="number"
+                    value={novaFixaVal}
+                    onChange={(e) => setNovaFixaVal(e.target.value)}
+                    placeholder="Valor R$"
+                    className="w-24 app-sub rounded-xl px-3 py-2 text-xs font-bold"
+                  />
+                  <button
+                    onClick={async () => {
+                      if (!novaFixaNome.trim()) return;
+                      await fetch("/api/despesas-fixas", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          nome: novaFixaNome.trim(),
+                          valor: Number(novaFixaVal),
+                          dia_vencimento: Number(novaFixaDia),
+                          categoria_pote: "Essenciais",
+                        }),
+                      });
+                      setNovaFixaNome("");
+                      showToast("🔄 Conta fixa adicionada!");
+                      fetchDashboard(anoMes);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    + Conta Fixa
+                  </button>
+                </div>
+              </div>
+
+              {/* Renda, Cofrinho & Novo Cartão */}
+              <div className="app-card p-6 space-y-4">
+                <h2 className="text-base font-extrabold">⚙️ Renda, Cofrinho & Cartões</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="app-sub p-4 rounded-2xl space-y-2">
+                    <label className="text-xs font-bold muted-text block">Renda Mensal (R$)</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="number"
+                        step="100"
+                        value={cfgRenda}
+                        onChange={(e) => setCfgRenda(e.target.value)}
+                        className="flex-1 bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-sm font-bold"
+                      />
+                      <button
+                        onClick={async () => {
+                          await fetch("/api/configuracoes", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              renda_mensal: Number(cfgRenda),
+                              meta_economia: Number(cfgMeta),
+                              banco_cofrinho: configuracoes.banco_cofrinho,
+                              limite_pequenos_gastos: Number(cfgTetoPeq),
+                              mascote_preferido: configuracoes.mascote_preferido,
+                            }),
+                          });
+                          showToast("✅ Renda atualizada!");
+                          fetchDashboard(anoMes);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold cursor-pointer"
+                      >
+                        Guardar
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="app-sub p-4 rounded-2xl space-y-2">
+                    <label className="text-xs font-bold muted-text block">Guardar no Cofrinho (R$)</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="number"
+                        step="20"
+                        value={invValor}
+                        onChange={(e) => setInvValor(e.target.value)}
+                        className="flex-1 bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-sm font-bold"
+                      />
+                      <button
+                        onClick={async () => {
+                          await fetch("/api/investimentos", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              tipo_ativo: configuracoes.banco_cofrinho,
+                              valor: Number(invValor),
+                            }),
+                          });
+                          showToast("🐷 Guardado no Cofrinho!");
+                          fetchDashboard(anoMes);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer"
+                      >
+                        + Guardar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="app-sub p-4 rounded-2xl flex flex-wrap gap-2 items-center">
+                  <input
+                    type="text"
+                    value={newCardName}
+                    onChange={(e) => setNewCardName(e.target.value)}
+                    placeholder="Novo cartão (ex: Itaú Click)"
+                    className="flex-1 bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                  />
+                  <input
+                    type="number"
+                    value={newCardLimit}
+                    onChange={(e) => setNewCardLimit(e.target.value)}
+                    placeholder="Limite R$"
+                    className="w-24 bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={newCardClose}
+                    onChange={(e) => setNewCardClose(e.target.value)}
+                    placeholder="Fecha dia"
+                    className="w-20 bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                  />
+                  <button
+                    onClick={async () => {
+                      if (!newCardName.trim()) return;
+                      await fetch("/api/contas", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          nome_banco: newCardName.trim(),
+                          tipo_conta: "Crédito",
+                          limite_total: Number(newCardLimit),
+                          dia_fechamento: Number(newCardClose),
+                          dia_vencimento: Math.min(28, Number(newCardClose) + 7),
+                        }),
+                      });
+                      setNewCardName("");
+                      showToast("💳 Cartão adicionado!");
+                      fetchDashboard(anoMes);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    + Cartão
+                  </button>
+                </div>
+              </div>
+
+              {/* Extrato do Mês */}
+              <div className="app-card p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-extrabold">🧾 Extrato de {data.label_mes}</h2>
+                  {pendentesCount > 0 && (
+                    <button
+                      onClick={handlePayMonthInvoice}
+                      className="text-xs font-extrabold px-4 py-2 rounded-xl bg-emerald-600 text-white cursor-pointer"
+                    >
+                      ✅ Pagar Fatura ({pendentesCount})
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {transacoes.map((t) => (
+                    <div key={t.id} className="app-sub px-4 py-3 rounded-2xl flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm truncate">{t.descricao}</div>
+                        <div className="text-xs muted-text">
+                          {t.nome_banco || t.metodo_pagamento} ·{" "}
+                          <button
+                            onClick={() => handleCyclePote(t)}
+                            className="underline text-indigo-400 font-semibold cursor-pointer"
+                          >
+                            Pote {t.categoria_pote}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="font-extrabold text-sm">R$ {Number(t.valor).toFixed(2)}</span>
+                        {t.status === "Pendente" && (
+                          <button
+                            onClick={() => handlePayTx(t.id)}
+                            className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 cursor-pointer"
+                          >
+                            ✓
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleDeleteTx(t.id)}
+                          className="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>

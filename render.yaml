@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: projeto-aria
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ARIA_ENV
+        value: production
+      - key: ARIA_COOKIE_SECURE
+        value: "true"
+      - key: ARIA_DB_PATH
+        value: /data/aria_financas.db
