@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "api.py",
+      "use": "@vercel/python"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "api.py"
+    }
+  ],
+  "env": {
+    "ARIA_ENV": "production",
+    "ARIA_COOKIE_SECURE": "true",
+    "ARIA_DB_PATH": "/tmp/aria_financas.db"
+  }
+}

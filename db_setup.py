@@ -13,7 +13,11 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aria_financas.db")
+DEFAULT_DB_PATH = (
+    "/tmp/aria_financas.db"
+    if os.environ.get("VERCEL")
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "aria_financas.db")
+)
 DB_PATH = os.environ.get("ARIA_DB_PATH", DEFAULT_DB_PATH)
 
 # ContextVar async-safe que isola cada requisição HTTP ao seu `usuario_id`
