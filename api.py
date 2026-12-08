@@ -760,7 +760,26 @@ def salvar_configuracoes(payload: ConfiguracoesIn) -> Dict[str, Any]:
 
 @app.get("/manifest.json")
 def servir_manifest() -> Any:
-    return FileResponse(os.path.join(WEB_DIR, "manifest.json"))
+    return FileResponse(os.path.join(WEB_DIR, "manifest.json"), media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def servir_service_worker() -> Any:
+    return FileResponse(
+        os.path.join(WEB_DIR, "sw.js"),
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/icon-192.png")
+def servir_icon_192() -> Any:
+    return FileResponse(os.path.join(WEB_DIR, "icon-192.png"), media_type="image/png")
+
+
+@app.get("/icon-512.png")
+def servir_icon_512() -> Any:
+    return FileResponse(os.path.join(WEB_DIR, "icon-512.png"), media_type="image/png")
 
 
 @app.get("/", response_class=HTMLResponse)

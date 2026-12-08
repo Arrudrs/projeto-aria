@@ -9,9 +9,21 @@
       document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "dark";
     } catch (e) {}
   </script>
-  <meta name="theme-color" content="#090D16" />
+  <meta name="theme-color" content="#4F46E5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Aria" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
   <link rel="manifest" href="/manifest.json" />
   <title>Aria • Assistente Financeira Inteligente</title>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      });
+    }
+  </script>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
@@ -374,6 +386,33 @@
       const [newCardName, setNewCardName] = useState("");
       const [newCardLimit, setNewCardLimit] = useState(2000);
       const [newCardClose, setNewCardClose] = useState(15);
+
+      // PWA Install Prompt
+      const [installPrompt, setInstallPrompt] = useState(null);
+
+      useEffect(() => {
+        const onBeforeInstall = (e) => {
+          e.preventDefault();
+          setInstallPrompt(e);
+        };
+        const onInstalled = () => setInstallPrompt(null);
+        window.addEventListener("beforeinstallprompt", onBeforeInstall);
+        window.addEventListener("appinstalled", onInstalled);
+        return () => {
+          window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+          window.removeEventListener("appinstalled", onInstalled);
+        };
+      }, []);
+
+      const handleInstallPWA = async () => {
+        if (!installPrompt) return;
+        installPrompt.prompt();
+        const choice = await installPrompt.userChoice;
+        if (choice?.outcome === "accepted") {
+          setInstallPrompt(null);
+          showToast("📲 Aria instalada como App!");
+        }
+      };
 
       const showToast = (msg) => {
         setToast(msg);
@@ -989,6 +1028,16 @@
           {/* CABEÇALHO LIMPO */}
           <header className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
+              {installPrompt && (
+                <button
+                  onClick={handleInstallPWA}
+                  className="text-xs font-extrabold px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-sm"
+                  title="Instalar Aria na tela inicial"
+                >
+                  📲 Instalar App
+                </button>
+              )}
+
               <button
                 onClick={() => setShowProfileModal(true)}
                 className="w-11 h-11 rounded-2xl app-sub flex items-center justify-center text-2xl cursor-pointer hover:border-indigo-400 transition"
@@ -1023,6 +1072,16 @@
                   </option>
                 ))}
               </select>
+
+              {installPrompt && (
+                <button
+                  onClick={handleInstallPWA}
+                  className="text-xs font-extrabold px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-sm"
+                  title="Instalar Aria na tela inicial"
+                >
+                  📲 Instalar App
+                </button>
+              )}
 
               <button
                 onClick={() => setShowProfileModal(true)}
