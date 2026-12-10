@@ -161,6 +161,19 @@
       from { opacity: 0; transform: translateY(6px); }
       to { opacity: 1; transform: translateY(0); }
     }
+
+    .privacy-blur {
+      filter: blur(7px);
+      user-select: none;
+      transition: filter 0.2s ease;
+    }
+
+    .bottom-nav-glass {
+      background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border-col);
+    }
   </style>
 </head>
 <body>
@@ -168,6 +181,38 @@
 
   <script type="text/babel">
     const { useState, useEffect, useRef } = React;
+
+    function fmtBRL(valor, dec = 0) {
+      const n = Number(valor || 0);
+      return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+
+    function AriaLogo({ size = "md" }) {
+      const h = size === "lg" ? 42 : 28;
+      return (
+        <svg height={h} viewBox="0 0 132 46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="aria">
+          {/* Counter vermelho do primeiro 'a' (saindo do vermelho) */}
+          <ellipse cx="18" cy="31.5" rx="7.2" ry="4.8" fill="#EF4444" />
+          {/* Counter verde do segundo 'a' (indo para o verde) */}
+          <ellipse cx="111" cy="31.5" rx="7.2" ry="4.8" fill="#22C55E" />
+          {/* Tipografia geométrica bold 'aria' */}
+          <text
+            x="2"
+            y="38"
+            fontFamily="'Plus Jakarta Sans', system-ui, sans-serif"
+            fontWeight="800"
+            fontSize="44"
+            letterSpacing="-2.2"
+            fill="var(--text-main)"
+          >
+            aria
+          </text>
+          {/* Reaplica os counters por cima com recorte limpo */}
+          <rect x="11.5" y="27.2" width="11.5" height="6.8" rx="3.4" fill="#EF4444" />
+          <rect x="103.5" y="27.2" width="11.5" height="6.8" rx="3.4" fill="#22C55E" />
+        </svg>
+      );
+    }
 
     function formatSimpleMarkdown(text) {
       if (!text) return "";
@@ -215,14 +260,13 @@
         <div className="min-h-screen flex items-center justify-center p-4">
           <div className="app-card p-7 w-full max-w-md space-y-6 fade-screen">
             <div className="text-center space-y-2">
-              <div className="w-16 h-16 mx-auto rounded-3xl app-sub flex items-center justify-center text-4xl shadow-inner">
-                🐱
+              <div className="flex justify-center">
+                <AriaLogo size="lg" />
               </div>
-              <h1 className="text-2xl font-extrabold tracking-tight">Aria Finanças</h1>
               <p className="text-xs muted-text">
                 {mode === "register"
-                  ? "Cria a tua conta segura para proteger os teus dados financeiros."
-                  : "Entra com o teu e-mail e senha para aceder ao teu painel."}
+                  ? "Crie sua conta gratuita para sair do vermelho e ir para o verde."
+                  : "Entre com seu e-mail e senha para acessar seu painel."}
               </p>
             </div>
 
@@ -616,8 +660,36 @@
       const [newCardLimit, setNewCardLimit] = useState(2000);
       const [newCardClose, setNewCardClose] = useState(15);
 
-      // PWA Install Prompt
+      // PWA Install Prompt, Modo Privacidade & Voz
       const [installPrompt, setInstallPrompt] = useState(null);
+      const [privacyMode, setPrivacyMode] = useState(false);
+      const [listeningVoice, setListeningVoice] = useState(false);
+
+      const startVoiceInput = () => {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          showToast("Seu navegador não suporta comando de voz. Use o Chrome ou Edge!");
+          return;
+        }
+        const rec = new SpeechRec();
+        rec.lang = "pt-BR";
+        rec.interimResults = false;
+        setListeningVoice(true);
+        rec.onresult = (event) => {
+          const spoken = event.results?.[0]?.[0]?.transcript || "";
+          if (spoken) {
+            setMagicText(spoken);
+            showToast(`🎤 Ouvi: "${spoken}"`);
+          }
+          setListeningVoice(false);
+        };
+        rec.onerror = () => {
+          setListeningVoice(false);
+          showToast("Não consegui ouvir. Tente falar novamente!");
+        };
+        rec.onend = () => setListeningVoice(false);
+        rec.start();
+      };
 
       useEffect(() => {
         const onBeforeInstall = (e) => {
@@ -1328,46 +1400,36 @@
             </div>
           )}
 
-          {/* CABEÇALHO LIMPO */}
+          {/* CABEÇALHO LIMPO COM LOGO ARIA + PRIVACIDADE + TEMA */}
           <header className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              {installPrompt && (
-                <button
-                  onClick={handleInstallPWA}
-                  className="text-xs font-extrabold px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-sm"
-                  title="Instalar Aria na tela inicial"
-                >
-                  📲 Instalar App
-                </button>
-              )}
-
+            <div className="flex items-center gap-3">
               <button
                 onClick={() => setShowProfileModal(true)}
-                className="w-11 h-11 rounded-2xl app-sub flex items-center justify-center text-2xl cursor-pointer hover:border-indigo-400 transition"
+                className="w-11 h-11 rounded-2xl app-sub flex items-center justify-center text-2xl cursor-pointer hover:border-indigo-400 transition shrink-0"
                 title="Alterar mascote e perfil"
               >
                 {configuracoes.mascote_preferido}
               </button>
               <div>
-                <div className="text-lg font-extrabold tracking-tight leading-none">
+                <div className="flex items-center gap-2">
+                  <AriaLogo size="md" />
+                </div>
+                <div className="text-xs muted-text mt-0.5 font-semibold">
                   {configuracoes.nome_usuario
                     ? `${saudacaoHorario()}, ${configuracoes.nome_usuario}!`
-                    : (configuracoes.nome_mascote || "Aria")}
-                </div>
-                <div className="text-xs muted-text mt-0.5">
-                  {configuracoes.nome_mascote || "Aria"} · Assistente Financeira
+                    : `${saudacaoHorario()}!`}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <select
                 value={anoMes}
                 onChange={(e) => {
                   setAnoMes(e.target.value);
                   fetchDashboard(e.target.value);
                 }}
-                className="app-sub text-xs font-bold px-3 py-2 rounded-xl focus:outline-none cursor-pointer"
+                className="app-sub text-xs font-bold px-2.5 py-2 rounded-xl focus:outline-none cursor-pointer"
               >
                 {data.opcoes_meses.map((m) => (
                   <option key={m.valor} value={m.valor}>
@@ -1382,21 +1444,29 @@
                   className="text-xs font-extrabold px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-sm"
                   title="Instalar Aria na tela inicial"
                 >
-                  📲 Instalar App
+                  📲 Instalar
                 </button>
               )}
 
               <button
+                onClick={() => setPrivacyMode(!privacyMode)}
+                className="app-sub text-xs font-bold px-2.5 py-2 rounded-xl hover:border-indigo-400 cursor-pointer"
+                title={privacyMode ? "Mostrar valores" : "Ocultar valores (Modo Privacidade)"}
+              >
+                {privacyMode ? "🙈" : "👁️"}
+              </button>
+
+              <button
                 onClick={() => setShowProfileModal(true)}
-                className="app-sub text-xs font-extrabold px-3 py-2 rounded-xl hover:border-indigo-400 cursor-pointer"
+                className="app-sub text-xs font-extrabold px-2.5 py-2 rounded-xl hover:border-indigo-400 cursor-pointer"
                 title="Configurar nome, mascote e metas"
               >
-                👤 Perfil
+                👤
               </button>
 
               <button
                 onClick={toggleTheme}
-                className="app-sub text-xs font-bold px-3 py-2 rounded-xl hover:opacity-80 cursor-pointer"
+                className="app-sub text-xs font-bold px-2.5 py-2 rounded-xl hover:opacity-80 cursor-pointer"
                 title="Alternar Modo Black / Claro"
               >
                 {scheme === "light" ? "☀️" : "🌙"}
@@ -1404,8 +1474,8 @@
             </div>
           </header>
 
-          {/* MENU PRINCIPAL: 5 ECRÃS CLAROS */}
-          <nav className="grid grid-cols-5 gap-1.5 app-sub p-1.5 rounded-2xl">
+          {/* MENU PRINCIPAL DESKTOP (TOPO) */}
+          <nav className="hidden md:grid grid-cols-5 gap-1.5 app-sub p-1.5 rounded-2xl">
             {[
               { id: "hoje", icon: "🏠", label: "Hoje" },
               { id: "aria", icon: "✨", label: "Aria IA" },
@@ -1416,7 +1486,7 @@
               <button
                 key={item.id}
                 onClick={() => setScreen(item.id)}
-                className={`py-2.5 px-1.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1 cursor-pointer ${
+                className={`py-2.5 px-1.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer ${
                   screen === item.id
                     ? "bg-indigo-600 text-white shadow-md"
                     : "hover:opacity-80"
@@ -1424,6 +1494,30 @@
               >
                 <span>{item.icon}</span>
                 <span className="truncate">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          {/* MENU INFERIOR FIXO NO CELULAR (ESTILO APP NATIVO) */}
+          <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bottom-nav-glass px-2 py-2 grid grid-cols-5 gap-1">
+            {[
+              { id: "hoje", icon: "🏠", label: "Hoje" },
+              { id: "aria", icon: "✨", label: "Aria" },
+              { id: "resgate", icon: "🔥", label: "Resgate" },
+              { id: "faturas", icon: "💳", label: "Faturas" },
+              { id: "extrato", icon: "⚙️", label: "Ajustes" },
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setScreen(item.id)}
+                className={`py-1.5 rounded-xl text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                  screen === item.id
+                    ? "text-indigo-400 bg-indigo-500/15"
+                    : "muted-text"
+                }`}
+              >
+                <span className="text-lg leading-none">{item.icon}</span>
+                <span>{item.label}</span>
               </button>
             ))}
           </nav>
@@ -1467,13 +1561,13 @@
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-wider muted-text">
-                      Quanto podes gastar hoje ({data.label_mes})
+                      Quanto você pode gastar hoje ({data.label_mes})
                     </span>
-                    <div className="text-3xl font-extrabold mt-1" style={{ color: oxigenio.cor_hex }}>
-                      R$ {oxigenio.orcamento_diario_livre.toFixed(0)} <span className="text-base font-bold muted-text">/ dia livre</span>
+                    <div className={`text-3xl font-extrabold mt-1 ${privacyMode ? "privacy-blur" : ""}`} style={{ color: oxigenio.cor_hex }}>
+                      {fmtBRL(oxigenio.orcamento_diario_livre)} <span className="text-base font-bold muted-text">/ dia livre</span>
                     </div>
                     <div className="text-xs font-semibold mt-1 muted-text">
-                      Saldo livre no mês: <b style={{ color: "var(--text-main)" }}>R$ {oxigenio.oxigenio_restante.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</b> · Faltam {oxigenio.dias_restantes} dias
+                      Saldo livre no mês: <b className={privacyMode ? "privacy-blur" : ""} style={{ color: "var(--text-main)" }}>{fmtBRL(oxigenio.oxigenio_restante, 2)}</b> · Faltam {oxigenio.dias_restantes} dias
                     </div>
                   </div>
 
@@ -1503,12 +1597,12 @@
                 {insights.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                     {insights.map((ins, i) => (
-                      <div key={i} className="app-sub p-3 rounded-2xl space-y-1">
-                        <div className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: ins.cor }}>
-                          <span>{ins.icone}</span>
-                          <span className="truncate">{ins.titulo}</span>
+                      <div key={i} className="app-sub p-3.5 rounded-2xl space-y-1">
+                        <div className="text-xs font-extrabold flex items-start gap-1.5 leading-snug" style={{ color: ins.cor }}>
+                          <span className="shrink-0">{ins.icone}</span>
+                          <span>{ins.titulo}</span>
                         </div>
-                        <p className="text-xs muted-text leading-snug">{ins.texto}</p>
+                        <p className={`text-xs muted-text leading-snug ${privacyMode ? "privacy-blur" : ""}`}>{ins.texto}</p>
                       </div>
                     ))}
                   </div>
@@ -1567,6 +1661,18 @@
                     className="flex-1 app-sub text-sm px-4 py-3.5 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                   <button
+                    type="button"
+                    onClick={startVoiceInput}
+                    className={`px-3.5 py-3.5 rounded-2xl font-extrabold text-base cursor-pointer shrink-0 transition ${
+                      listeningVoice
+                        ? "bg-rose-600 text-white animate-pulse"
+                        : "app-sub hover:border-indigo-400"
+                    }`}
+                    title="Falar gasto por voz"
+                  >
+                    🎤
+                  </button>
+                  <button
                     onClick={() => handleSmartBarSubmit()}
                     className="px-5 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm cursor-pointer shrink-0"
                   >
@@ -1616,11 +1722,11 @@
                     const d = potes[p.key];
                     const statusFrase = p.isMeta
                       ? d.disponivel > 0
-                        ? `Faltam R$ ${d.disponivel.toFixed(0)}`
+                        ? `Faltam ${fmtBRL(d.disponivel)}`
                         : "Meta batida! 🏆"
                       : d.disponivel >= 0
-                      ? `Livre: R$ ${d.disponivel.toFixed(0)}`
-                      : `Passou R$ ${Math.abs(d.disponivel).toFixed(0)}`;
+                      ? `Livre: ${fmtBRL(d.disponivel)}`
+                      : `Passou ${fmtBRL(Math.abs(d.disponivel))}`;
 
                     return (
                       <div
@@ -1635,11 +1741,11 @@
                         </div>
                         <div>
                           <div className="text-xs font-bold muted-text">{p.nome}</div>
-                          <div className="text-base font-extrabold mt-0.5" style={{ color: p.cor }}>
+                          <div className={`text-base font-extrabold mt-0.5 ${privacyMode ? "privacy-blur" : ""}`} style={{ color: p.cor }}>
                             {statusFrase}
                           </div>
-                          <div className="text-xs muted-text mt-0.5">
-                            R$ {d.atual.toFixed(0)} de R$ {d.teto.toFixed(0)} ({d.enchimento_pct.toFixed(0)}%)
+                          <div className={`text-xs muted-text mt-0.5 ${privacyMode ? "privacy-blur" : ""}`}>
+                            {fmtBRL(d.atual)} de {fmtBRL(d.teto)} ({d.enchimento_pct.toFixed(0)}%)
                           </div>
                         </div>
                       </div>

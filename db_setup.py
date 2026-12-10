@@ -1079,7 +1079,7 @@ def seed_initial_data(usuario_id: int = 1) -> None:
             create_assinatura("Amazon Prime 📦", 19.90, 22, "Lazer")
 
         if fix_count == 0:
-            create_despesa_fixa("Aluguer + Condomínio 🏠", 1150.0, 5, "Essenciais")
+            create_despesa_fixa("Aluguel + Condomínio 🏠", 1150.0, 5, "Essenciais")
             create_despesa_fixa("Supermercado Mensal 🛒", 480.0, 6, "Essenciais")
             create_despesa_fixa("Luz + Internet Fibra ⚡", 145.0, 10, "Essenciais")
 

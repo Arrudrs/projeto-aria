@@ -364,16 +364,19 @@ def auth_guest(request: Request, response: Response) -> Dict[str, Any]:
     senha = _sec.token_urlsafe(12)
     usuario = criar_usuario("Visitante", email, senha)
 
-    # Popula exemplos leves para o testador ver Virada do Mês e Resgate funcionando
+    # Popula exemplos leves apenas se a conta estiver vazia (evita duplicação no id=1)
     tok = current_user_id.set(usuario["id"])
     try:
-        create_despesa_fixa("Aluguer + Condomínio 🏠", 1150.0, 5, "Essenciais")
-        create_despesa_fixa("Supermercado Mensal 🛒", 480.0, 6, "Essenciais")
-        create_despesa_fixa("Luz + Internet ⚡", 145.0, 10, "Essenciais")
-        create_divida("Cartão Antigo 🔥", 1200.0, 11.5, 160.0, 200.0)
-        create_divida("Empréstimo Pessoal 🏦", 2100.0, 4.0, 210.0, 300.0)
-        create_assinatura("Netflix 🎬", 44.90, 15, "Lazer")
-        create_assinatura("Spotify 🎵", 21.90, 18, "Lazer")
+        if not get_despesas_fixas():
+            create_despesa_fixa("Aluguel + Condomínio 🏠", 1150.0, 5, "Essenciais")
+            create_despesa_fixa("Supermercado Mensal 🛒", 480.0, 6, "Essenciais")
+            create_despesa_fixa("Luz + Internet ⚡", 145.0, 10, "Essenciais")
+        if not get_dividas():
+            create_divida("Cartão Antigo 🔥", 1200.0, 11.5, 160.0, 200.0)
+            create_divida("Empréstimo Pessoal 🏦", 2100.0, 4.0, 210.0, 300.0)
+        if not get_assinaturas():
+            create_assinatura("Netflix 🎬", 44.90, 15, "Lazer")
+            create_assinatura("Spotify 🎵", 21.90, 18, "Lazer")
     finally:
         current_user_id.reset(tok)
 
