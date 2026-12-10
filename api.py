@@ -81,7 +81,7 @@ from logic import (
     status_virada_mes,
 )
 
-init_db(seed_if_empty=True)
+init_db(seed_if_empty=False)
 
 ARIA_ENV = os.environ.get("ARIA_ENV", "development").lower()
 IS_PROD = ARIA_ENV == "production"
@@ -388,9 +388,23 @@ def auth_guest(request: Request, response: Response) -> Dict[str, Any]:
     senha = _sec.token_urlsafe(12)
     usuario = criar_usuario("Visitante", email, senha)
 
-    # Popula exemplos leves apenas se a conta estiver vazia (evita duplicação no id=1)
+    # Popula exemplos leves apenas no Modo Convidado (contas reais sempre nascem 100% limpas)
     tok = current_user_id.set(usuario["id"])
     try:
+        upsert_configuracoes(
+            renda_mensal=4200.0,
+            meta_economia=20.0,
+            banco_cofrinho="Caixinha Nubank ✨",
+            limite_pequenos_gastos=380.0,
+            mascote_preferido="🐱",
+            nome_usuario="Visitante",
+            nome_mascote="Aria",
+            tom_voz="amigavel",
+            dia_pagamento=5,
+        )
+        if len(get_contas()) < 2:
+            create_conta("Nubank (Roxinho) 💜", "Crédito", 2800.0, 20, 27)
+            create_conta("Banco Inter 🧡", "Crédito", 1900.0, 10, 17)
         if not get_despesas_fixas():
             create_despesa_fixa("Aluguel + Condomínio 🏠", 1150.0, 5, "Essenciais")
             create_despesa_fixa("Supermercado Mensal 🛒", 480.0, 6, "Essenciais")

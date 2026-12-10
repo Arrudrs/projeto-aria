@@ -1001,23 +1001,21 @@ def criar_usuario(nome: str, email: str, senha: str) -> Dict[str, Any]:
     conn.commit()
     conn.close()
 
-    # Inicializa espaço isolado para este usuário (se ainda não tiver contas/config)
+    # Inicializa espaço 100% limpo e isolado para este usuário (sem dados fictícios)
     tok = current_user_id.set(uid)
     try:
-        cfg_atual = get_configuracoes()
         upsert_configuracoes(
-            renda_mensal=float(cfg_atual["renda_mensal"]),
-            meta_economia=float(cfg_atual["meta_economia"]),
-            banco_cofrinho=str(cfg_atual["banco_cofrinho"]),
-            limite_pequenos_gastos=float(cfg_atual["limite_pequenos_gastos"]),
-            mascote_preferido=str(cfg_atual["mascote_preferido"]),
+            renda_mensal=0.0,
+            meta_economia=20.0,
+            banco_cofrinho="Meu Cofrinho",
+            limite_pequenos_gastos=300.0,
+            mascote_preferido="🐱",
             nome_usuario=nome_limpo,
-            nome_mascote=str(cfg_atual.get("nome_mascote", "Aria")),
-            tom_voz=str(cfg_atual.get("tom_voz", "amigavel")),
-            dia_pagamento=int(cfg_atual.get("dia_pagamento", 5)),
+            nome_mascote="Aria",
+            tom_voz="amigavel",
+            dia_pagamento=5,
         )
         if not get_contas():
-            create_conta("Cartão Principal 💳", "Crédito", 2500.0, 20, 27)
             create_conta("Conta Pix / Débito 🏦", "Corrente", 0.0, 1, 1)
     finally:
         current_user_id.reset(tok)
