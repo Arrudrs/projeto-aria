@@ -98,7 +98,7 @@ app.add_middleware(
 _auth_attempts: Dict[str, List[float]] = defaultdict(list)
 
 
-def _check_rate_limit(ip: str, limit: int = 15, window_sec: int = 300) -> None:
+def _check_rate_limit(ip: str, limit: int = 60, window_sec: int = 300) -> None:
     agora = time.time()
     recentes = [t for t in _auth_attempts[ip] if agora - t < window_sec]
     if len(recentes) >= limit:
@@ -349,6 +349,44 @@ def auth_logout(request: Request, response: Response) -> Dict[str, Any]:
     encerrar_sessao(token)
     response.delete_cookie("aria_session")
     return {"sucesso": True}
+
+
+@app.post("/api/auth/guest")
+def auth_guest(request: Request, response: Response) -> Dict[str, Any]:
+    """Cria uma conta isolada de visitante em 1 clique para testes sem fricção."""
+    import secrets as _sec
+
+    client_ip = request.client.host if request.client else "unknown"
+    _check_rate_limit(client_ip)
+
+    tag = _sec.token_hex(4)
+    email = f"visitante_{tag}@aria.app"
+    senha = _sec.token_urlsafe(12)
+    usuario = criar_usuario("Visitante", email, senha)
+
+    # Popula exemplos leves para o testador ver Virada do Mês e Resgate funcionando
+    tok = current_user_id.set(usuario["id"])
+    try:
+        create_despesa_fixa("Aluguer + Condomínio 🏠", 1150.0, 5, "Essenciais")
+        create_despesa_fixa("Supermercado Mensal 🛒", 480.0, 6, "Essenciais")
+        create_despesa_fixa("Luz + Internet ⚡", 145.0, 10, "Essenciais")
+        create_divida("Cartão Antigo 🔥", 1200.0, 11.5, 160.0, 200.0)
+        create_divida("Empréstimo Pessoal 🏦", 2100.0, 4.0, 210.0, 300.0)
+        create_assinatura("Netflix 🎬", 44.90, 15, "Lazer")
+        create_assinatura("Spotify 🎵", 21.90, 18, "Lazer")
+    finally:
+        current_user_id.reset(tok)
+
+    token = criar_sessao(usuario["id"], nome=usuario["nome"], email=usuario["email"])
+    response.set_cookie(
+        key="aria_session",
+        value=token,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,
+    )
+    return {"sucesso": True, "usuario": usuario}
 
 
 # =====================================================================

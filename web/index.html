@@ -317,6 +317,28 @@
                   ? "🚀 Criar Minha Conta e Entrar"
                   : "🔓 Entrar no Meu Painel"}
               </button>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={async () => {
+                  setErro("");
+                  setLoading(true);
+                  try {
+                    const res = await fetch("/api/auth/guest", { method: "POST" });
+                    const j = await res.json();
+                    if (res.ok) onSuccess(j.usuario, true);
+                    else setErro(j.detail || "Não foi possível entrar como convidado.");
+                  } catch {
+                    setErro("Erro de ligação ao servidor.");
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                className="w-full py-3 rounded-2xl app-sub hover:border-emerald-500/60 text-emerald-400 font-extrabold text-xs transition cursor-pointer disabled:opacity-60"
+              >
+                ⚡ Testar Agora em 1 Clique (Modo Convidado)
+              </button>
             </form>
 
             <div className="text-center text-xs muted-text">
