@@ -1,5 +1,5 @@
-const CACHE_NAME = "aria-pwa-v5";
-const SHELL_ASSETS = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
+const CACHE_NAME = "aria-pwa-v6";
+const SHELL_ASSETS = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png", "/logo-light.png", "/logo-dark.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
