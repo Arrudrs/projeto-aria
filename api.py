@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from db_setup import (
     amortizar_divida,
+    aportar_sonho,
     autenticar_usuario,
     contar_usuarios,
     create_assinatura,
@@ -29,6 +30,7 @@ from db_setup import (
     create_despesa_fixa,
     create_divida,
     create_investimento,
+    create_sonho,
     criar_sessao,
     criar_usuario,
     current_user_id,
@@ -37,6 +39,7 @@ from db_setup import (
     delete_despesa_fixa,
     delete_divida,
     delete_investimento,
+    delete_sonho,
     delete_transacao,
     encerrar_sessao,
     exportar_backup_completo,
@@ -46,6 +49,7 @@ from db_setup import (
     get_despesas_fixas,
     get_dividas,
     get_investimentos,
+    get_sonhos,
     get_transacoes,
     init_db,
     restaurar_backup_completo,
@@ -289,6 +293,18 @@ class ImportCsvIn(BaseModel):
     conta_id: int
 
 
+class SonhoIn(BaseModel):
+    nome: str
+    valor_meta: float
+    valor_atual: float = 0.0
+    aporte_mensal_previsto: float = 200.0
+    icone: str = "🎯"
+
+
+class AporteSonhoIn(BaseModel):
+    valor: float
+
+
 # =====================================================================
 # ENDPOINTS DE AUTENTICAÇÃO (LOGIN, CADASTRO, SESSÃO E LOGOUT)
 # =====================================================================
@@ -385,6 +401,9 @@ def auth_guest(request: Request, response: Response) -> Dict[str, Any]:
         if not get_assinaturas():
             create_assinatura("Netflix 🎬", 44.90, 15, "Lazer")
             create_assinatura("Spotify 🎵", 21.90, 18, "Lazer")
+        if not get_sonhos():
+            create_sonho("Reserva da Paz", 2000.0, 400.0, 300.0, "🛡️")
+            create_sonho("Viagem dos Sonhos", 1800.0, 150.0, 200.0, "✈️")
     finally:
         current_user_id.reset(tok)
 
@@ -447,6 +466,29 @@ def obter_dashboard(
     transacoes = get_transacoes(ano_mes=ano_mes)
     investimentos = get_investimentos(ano_mes=ano_mes)
 
+    # Enriquecer Sonhos com progresso e mês previsto de conquista
+    import math as _math
+    sonhos_enriquecidos = []
+    for s in get_sonhos():
+        meta_v = max(1.0, float(s["valor_meta"]))
+        atual_v = float(s["valor_atual"])
+        aporte_v = max(10.0, float(s["aporte_mensal_previsto"]))
+        falta_v = max(0.0, round(meta_v - atual_v, 2))
+        pct_v = min(100.0, round((atual_v / meta_v) * 100, 1))
+        meses_v = int(_math.ceil(falta_v / aporte_v)) if falta_v > 0 else 0
+        mes_conq = (
+            formatar_ano_mes_pt(adicionar_meses(hoje.replace(day=1), meses_v).strftime("%Y-%m"))
+            if meses_v > 0
+            else "Conquistado! 🏆"
+        )
+        sonhos_enriquecidos.append({
+            **s,
+            "falta": falta_v,
+            "progresso_pct": pct_v,
+            "meses_restantes": meses_v,
+            "mes_conquista": mes_conq,
+        })
+
     opcoes_meses = [
         {
             "valor": adicionar_meses(hoje.replace(day=1), offset).strftime("%Y-%m"),
@@ -484,6 +526,7 @@ def obter_dashboard(
         },
         "transacoes": transacoes,
         "investimentos": investimentos,
+        "sonhos": sonhos_enriquecidos,
     }
 
 
@@ -779,6 +822,32 @@ def adicionar_investimento(payload: InvestimentoIn) -> Dict[str, Any]:
 @app.delete("/api/investimentos/{inv_id}")
 def remover_investimento(inv_id: int) -> Dict[str, Any]:
     delete_investimento(inv_id)
+    return {"sucesso": True}
+
+
+@app.post("/api/sonhos")
+def api_criar_sonho(payload: SonhoIn) -> Dict[str, Any]:
+    sid = create_sonho(
+        nome=payload.nome,
+        valor_meta=payload.valor_meta,
+        valor_atual=payload.valor_atual,
+        aporte_mensal_previsto=payload.aporte_mensal_previsto,
+        icone=payload.icone,
+    )
+    return {"sucesso": True, "id": sid}
+
+
+@app.post("/api/sonhos/{sonho_id}/aportar")
+def api_aportar_sonho(sonho_id: int, payload: AporteSonhoIn) -> Dict[str, Any]:
+    atualizado = aportar_sonho(sonho_id, payload.valor)
+    if not atualizado:
+        raise HTTPException(status_code=404, detail="Sonho não encontrado.")
+    return {"sucesso": True, "sonho": atualizado}
+
+
+@app.delete("/api/sonhos/{sonho_id}")
+def api_remover_sonho(sonho_id: int) -> Dict[str, Any]:
+    delete_sonho(sonho_id)
     return {"sucesso": True}
 
 

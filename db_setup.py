@@ -390,6 +390,23 @@ def init_db(seed_if_empty: bool = True) -> None:
     )
     _add_column_if_missing(cursor, "dividas", "usuario_id", "INTEGER NOT NULL DEFAULT 1")
 
+    # 11. Tabela sonhos (Cofrinho de Sonhos — Múltiplas Metas com Prazo)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sonhos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            usuario_id INTEGER NOT NULL DEFAULT 1,
+            nome TEXT NOT NULL,
+            icone TEXT NOT NULL DEFAULT '🎯',
+            valor_meta REAL NOT NULL,
+            valor_atual REAL NOT NULL DEFAULT 0.0,
+            aporte_mensal_previsto REAL NOT NULL DEFAULT 200.0,
+            criado_em TEXT NOT NULL
+        );
+        """
+    )
+    _add_column_if_missing(cursor, "sonhos", "usuario_id", "INTEGER NOT NULL DEFAULT 1")
+
     conn.commit()
     conn.close()
 
@@ -861,6 +878,83 @@ def delete_divida(divida_id: int) -> None:
 
 
 # =====================================================================
+# CRUD: COFRINHO DE SONHOS (MÚLTIPLAS METAS COM PRAZO)
+# =====================================================================
+
+def get_sonhos() -> List[Dict[str, Any]]:
+    uid = get_active_user_id()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM sonhos WHERE usuario_id = ? ORDER BY id ASC;", (uid,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def create_sonho(
+    nome: str,
+    valor_meta: float,
+    valor_atual: float = 0.0,
+    aporte_mensal_previsto: float = 200.0,
+    icone: str = "🎯",
+) -> int:
+    uid = get_active_user_id()
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        INSERT INTO sonhos (usuario_id, nome, icone, valor_meta, valor_atual, aporte_mensal_previsto, criado_em)
+        VALUES (?, ?, ?, ?, ?, ?, ?);
+        """,
+        (
+            uid,
+            nome,
+            icone or "🎯",
+            float(valor_meta),
+            float(valor_atual),
+            max(10.0, float(aporte_mensal_previsto)),
+            date.today().strftime("%Y-%m-%d"),
+        ),
+    )
+    sid = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return int(sid)
+
+
+def aportar_sonho(sonho_id: int, valor: float) -> Optional[Dict[str, Any]]:
+    uid = get_active_user_id()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM sonhos WHERE id = ? AND usuario_id = ?;", (sonho_id, uid)
+    ).fetchone()
+    if not row:
+        conn.close()
+        return None
+    novo_atual = round(float(row["valor_atual"]) + float(valor), 2)
+    conn.execute(
+        "UPDATE sonhos SET valor_atual = ? WHERE id = ? AND usuario_id = ?;",
+        (novo_atual, sonho_id, uid),
+    )
+    conn.commit()
+    updated = conn.execute(
+        "SELECT * FROM sonhos WHERE id = ? AND usuario_id = ?;", (sonho_id, uid)
+    ).fetchone()
+    conn.close()
+    # Regista também no Pote Futuro (investimentos) para atualizar a barra do mês automaticamente
+    create_investimento(f"{row['icone']} {row['nome']}", float(valor), date.today().strftime("%Y-%m-%d"))
+    return dict(updated) if updated else None
+
+
+def delete_sonho(sonho_id: int) -> None:
+    uid = get_active_user_id()
+    conn = get_connection()
+    conn.execute("DELETE FROM sonhos WHERE id = ? AND usuario_id = ?;", (sonho_id, uid))
+    conn.commit()
+    conn.close()
+
+
+# =====================================================================
 # AUTENTICAÇÃO SEGURA (USUÁRIOS & SESSÕES — SCRYPT + SALT)
 # =====================================================================
 
@@ -1091,6 +1185,7 @@ def exportar_backup_completo() -> Dict[str, Any]:
         "despesas_fixas",
         "viradas_mes",
         "dividas",
+        "sonhos",
     ]
     dados = {}
     for tb in tabelas:
@@ -1139,6 +1234,7 @@ def restaurar_backup_completo(snapshot: Dict[str, Any]) -> Dict[str, int]:
         "despesas_fixas",
         "viradas_mes",
         "dividas",
+        "sonhos",
     ]
     for tb in ordem_insercao:
         linhas = dados.get(tb, [])
@@ -1173,7 +1269,12 @@ def seed_initial_data(usuario_id: int = 1) -> None:
         ass_count = conn.execute("SELECT COUNT(*) as c FROM assinaturas_recorrentes WHERE usuario_id = ?;", (usuario_id,)).fetchone()["c"]
         fix_count = conn.execute("SELECT COUNT(*) as c FROM despesas_fixas WHERE usuario_id = ?;", (usuario_id,)).fetchone()["c"]
         div_count = conn.execute("SELECT COUNT(*) as c FROM dividas WHERE usuario_id = ?;", (usuario_id,)).fetchone()["c"]
+        son_count = conn.execute("SELECT COUNT(*) as c FROM sonhos WHERE usuario_id = ?;", (usuario_id,)).fetchone()["c"]
         conn.close()
+
+        if son_count == 0:
+            create_sonho("Reserva da Paz", 2000.0, 400.0, 300.0, "🛡️")
+            create_sonho("Viagem dos Sonhos", 1800.0, 150.0, 200.0, "✈️")
 
         if ass_count == 0:
             create_assinatura("Academia Smart Fit 🏋️", 129.90, 10, "Essenciais")

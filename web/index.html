@@ -646,6 +646,13 @@
       const [newCardLimit, setNewCardLimit] = useState(2000);
       const [newCardClose, setNewCardClose] = useState(15);
 
+      // Estado Etapa 3: Cofrinho de Sonhos
+      const [novoSonhoNome, setNovoSonhoNome] = useState("");
+      const [novoSonhoMeta, setNovoSonhoMeta] = useState(1500);
+      const [novoSonhoAporte, setNovoSonhoAporte] = useState(200);
+      const [novoSonhoIcone, setNovoSonhoIcone] = useState("🎯");
+      const [showNovoSonhoForm, setShowNovoSonhoForm] = useState(false);
+
       // PWA Install Prompt, Modo Privacidade & Voz
       const [installPrompt, setInstallPrompt] = useState(null);
       const [privacyMode, setPrivacyMode] = useState(false);
@@ -1146,6 +1153,7 @@
         assinaturas = { itens: [], custo_mensal: 0, custo_anual: 0 },
         contas,
         transacoes,
+        sonhos = [],
         configuracoes,
       } = data;
 
@@ -1843,6 +1851,153 @@
                           ))}
                       </div>
                     )}
+                  </div>
+                )}
+              </div>
+
+              {/* 4. COFRINHO DE SONHOS (MÚLTIPLAS METAS COM PRAZO) */}
+              <div className="app-card p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold">🎯 Cofrinho de Sonhos</h2>
+                    <p className="text-xs muted-text">Cada depósito aqui enche também o seu Pote Futuro (20%)!</p>
+                  </div>
+                  <button
+                    onClick={() => setShowNovoSonhoForm(!showNovoSonhoForm)}
+                    className="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 cursor-pointer"
+                  >
+                    {showNovoSonhoForm ? "✕ Fechar" : "+ Novo Sonho"}
+                  </button>
+                </div>
+
+                {showNovoSonhoForm && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!novoSonhoNome.trim()) return;
+                      await fetch("/api/sonhos", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          nome: novoSonhoNome.trim(),
+                          valor_meta: Number(novoSonhoMeta),
+                          aporte_mensal_previsto: Number(novoSonhoAporte),
+                          icone: novoSonhoIcone,
+                        }),
+                      });
+                      setNovoSonhoNome("");
+                      setShowNovoSonhoForm(false);
+                      showToast("🎯 Novo sonho criado no Cofrinho!");
+                      fetchDashboard(anoMes);
+                    }}
+                    className="app-sub p-4 rounded-2xl space-y-2.5 fade-screen"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <select
+                        value={novoSonhoIcone}
+                        onChange={(e) => setNovoSonhoIcone(e.target.value)}
+                        className="bg-transparent border border-slate-500/30 rounded-xl px-2.5 py-2 text-xs font-bold"
+                      >
+                        <option value="🎯">🎯 Meta</option>
+                        <option value="🛡️">🛡️ Reserva</option>
+                        <option value="✈️">✈️ Viagem</option>
+                        <option value="📱">📱 Celular</option>
+                        <option value="🚗">🚗 Carro/Moto</option>
+                        <option value="🏠">🏠 Casa</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={novoSonhoNome}
+                        onChange={(e) => setNovoSonhoNome(e.target.value)}
+                        placeholder="Nome do sonho"
+                        className="sm:col-span-3 bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        step="50"
+                        value={novoSonhoMeta}
+                        onChange={(e) => setNovoSonhoMeta(e.target.value)}
+                        placeholder="Valor da meta (R$)"
+                        className="bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                      />
+                      <input
+                        type="number"
+                        step="25"
+                        value={novoSonhoAporte}
+                        onChange={(e) => setNovoSonhoAporte(e.target.value)}
+                        placeholder="Quanto guarda/mês (R$)"
+                        className="bg-transparent border border-slate-500/30 rounded-xl px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      ✨ Criar Sonho
+                    </button>
+                  </form>
+                )}
+
+                {sonhos.length === 0 ? (
+                  <p className="text-xs muted-text">Clique em "+ Novo Sonho" para criar sua primeira meta visual!</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {sonhos.map((s) => (
+                      <div key={s.id} className="app-sub p-4 rounded-2xl space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-extrabold text-sm">{s.icone} {s.nome}</div>
+                            <div className="text-xs muted-text mt-0.5">
+                              Previsão: <b className="text-amber-400">{s.mes_conquista}</b>
+                            </div>
+                          </div>
+                          <button
+                            onClick={async () => {
+                              await fetch(`/api/sonhos/${s.id}`, { method: "DELETE" });
+                              fetchDashboard(anoMes);
+                            }}
+                            className="text-xs muted-text hover:text-rose-400 cursor-pointer"
+                            title="Remover sonho"
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        <div className="w-full h-2.5 rounded-full bg-slate-700/40 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-amber-400 transition-all duration-500"
+                            style={{ width: `${Math.max(4, s.progresso_pct)}%` }}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className={privacyMode ? "privacy-blur" : ""}>
+                            <b>{fmtBRL(s.valor_atual)}</b> / {fmtBRL(s.valor_meta)} ({s.progresso_pct}%)
+                          </span>
+                          <div className="flex gap-1.5">
+                            {[50, 100].map((v) => (
+                              <button
+                                key={v}
+                                onClick={async () => {
+                                  await fetch(`/api/sonhos/${s.id}/aportar`, {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ valor: v }),
+                                  });
+                                  showToast(`🐷 +R$ ${v} guardados em '${s.nome}'!`);
+                                  fetchDashboard(anoMes);
+                                }}
+                                className="font-extrabold px-2 py-1 rounded-lg bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 cursor-pointer"
+                              >
+                                +R${v}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
