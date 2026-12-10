@@ -66,6 +66,7 @@ from logic import (
     detetar_conta_no_texto,
     formatar_ano_mes_pt,
     gerar_insights_inteligentes,
+    importar_fatura_csv,
     interpretar_input_magico,
     interpretar_lote_magico,
     obter_estado_guardiao,
@@ -281,6 +282,11 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: str
     senha: str
+
+
+class ImportCsvIn(BaseModel):
+    conteudo_csv: str
+    conta_id: int
 
 
 # =====================================================================
@@ -746,6 +752,15 @@ def pagar_fatura_mes(ano_mes: str = Query(...)) -> Dict[str, Any]:
             update_transacao_status(t["id"], "Pago")
             qtd += 1
     return {"sucesso": True, "itens_pagos": qtd}
+
+
+@app.post("/api/fatura/importar-csv")
+def api_importar_fatura_csv(payload: ImportCsvIn) -> Dict[str, Any]:
+    try:
+        res = importar_fatura_csv(payload.conteudo_csv, payload.conta_id)
+        return {"sucesso": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.delete("/api/transacoes/{transacao_id}")

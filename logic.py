@@ -11,6 +11,8 @@ Inclui:
 """
 
 import calendar
+import csv
+import io
 import re
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
@@ -1450,4 +1452,117 @@ def simular_resgate_dividas(
         "dividas_ordenadas": plano_ordenado,
         "dividas_quitadas": quitadas,
         "alvo_prioritario": plano_ordenado[0] if plano_ordenado else None,
+    }
+
+
+# =====================================================================
+# 11. IMPORTADOR INTELIGENTE DE FATURA CSV (NUBANK / INTER / ITAÚ)
+# =====================================================================
+
+def _parse_valor_br(raw: str) -> Optional[float]:
+    if not raw:
+        return None
+    limpo = re.sub(r"[rR]\$|\s", "", str(raw)).strip()
+    if not limpo:
+        return None
+    # Formato BR com milhar e vírgula (ex: 1.250,90)
+    if "," in limpo and "." in limpo:
+        if limpo.rfind(",") > limpo.rfind("."):
+            limpo = limpo.replace(".", "").replace(",", ".")
+        else:
+            limpo = limpo.replace(",", "")
+    elif "," in limpo:
+        limpo = limpo.replace(",", ".")
+    try:
+        return float(limpo)
+    except ValueError:
+        return None
+
+
+def _parse_data_csv(raw: str) -> str:
+    s = str(raw or "").strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%y"):
+        try:
+            return datetime.strptime(s[:10], fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return date.today().strftime("%Y-%m-%d")
+
+
+def importar_fatura_csv(conteudo_csv: str, conta_id: int) -> Dict[str, Any]:
+    """
+    Lê CSV de fatura (Nubank, Inter, Itaú, C6 ou genérico),
+    classifica cada item nos 3 Potes e insere no banco do usuário.
+    """
+    if not conteudo_csv or not conteudo_csv.strip():
+        raise ValueError("O arquivo CSV está vazio.")
+
+    texto = conteudo_csv.lstrip("\ufeff").strip()
+    primeira_linha = texto.splitlines()[0] if texto.splitlines() else ""
+    delimitador = ";" if primeira_linha.count(";") >= primeira_linha.count(",") else ","
+
+    reader = csv.DictReader(io.StringIO(texto), delimiter=delimitador)
+    if not reader.fieldnames:
+        raise ValueError("Não foi possível identificar o cabeçalho do CSV.")
+
+    # Mapeia colunas flexíveis (Nubank: date,title,amount | Inter/Itaú: Data,Lançamento/Descrição,Valor)
+    cols_lower = {c.strip().lower(): c for c in reader.fieldnames if c}
+    col_data = next((cols_lower[k] for k in ("date", "data", "dt") if k in cols_lower), None)
+    col_desc = next(
+        (cols_lower[k] for k in ("title", "descricao", "descrição", "lancamento", "lançamento", "estabelecimento", "historico", "histórico", "nome") if k in cols_lower),
+        None,
+    )
+    col_val = next((cols_lower[k] for k in ("amount", "valor", "value", "total") if k in cols_lower), None)
+
+    if not col_desc or not col_val:
+        raise ValueError("O CSV precisa ter colunas de descrição (ex: title/descricao) e valor (ex: amount/valor).")
+
+    conta = get_conta_by_id(conta_id)
+    if not conta:
+        raise ValueError("Cartão/conta não encontrado.")
+
+    eh_credito = conta["tipo_conta"] == "Crédito"
+    metodo = "Crédito" if eh_credito else "Débito/Pix"
+    status_padrao = "Pendente" if eh_credito else "Pago"
+
+    importadas = 0
+    total_importado = 0.0
+    pequenos_detetados = 0
+    resumo_potes = {"Essenciais": 0, "Lazer": 0, "Futuro": 0}
+
+    for row in reader:
+        desc_raw = str(row.get(col_desc) or "").strip()
+        val_num = _parse_valor_br(str(row.get(col_val) or ""))
+        if not desc_raw or val_num is None or val_num <= 0:
+            continue
+        # Ignora linhas de pagamento de fatura/crédito
+        if any(p in desc_raw.lower() for p in ("pagamento recebido", "pagamento de fatura", "estorno")):
+            continue
+
+        dt_str = _parse_data_csv(str(row.get(col_data) or "")) if col_data else date.today().strftime("%Y-%m-%d")
+        pote, desc_fofa = classificar_pote_automatico(desc_raw)
+        create_transacao(
+            data=dt_str,
+            valor=round(val_num, 2),
+            descricao=desc_fofa,
+            metodo_pagamento=metodo,
+            conta_id=conta_id,
+            status=status_padrao,
+            categoria_pote=pote,
+        )
+        importadas += 1
+        total_importado = round(total_importado + val_num, 2)
+        resumo_potes[pote] = resumo_potes.get(pote, 0) + 1
+        if val_num < 30.0:
+            pequenos_detetados += 1
+
+    if eh_credito and total_importado > 0:
+        novo_lim = round(float(conta["limite_total"]) - total_importado, 2)
+        update_conta_limite(conta_id, novo_lim)
+
+    return {
+        "importadas": importadas,
+        "total_importado": total_importado,
+        "pequenos_detetados": pequenos_detetados,
+        "resumo_potes": resumo_potes,
     }
