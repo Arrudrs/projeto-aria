@@ -4,9 +4,11 @@ Suporta isolamento completo por `usuario_id` via ContextVar (async-safe para Fas
 e caminho configurável via variável de ambiente `ARIA_DB_PATH` para deploy em nuvem.
 """
 
+import base64
 import contextvars
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import sqlite3
@@ -19,6 +21,7 @@ DEFAULT_DB_PATH = (
     else os.path.join(os.path.dirname(os.path.abspath(__file__)), "aria_financas.db")
 )
 DB_PATH = os.environ.get("ARIA_DB_PATH", DEFAULT_DB_PATH)
+AUTH_SECRET = os.environ.get("ARIA_SECRET_KEY", "aria-v5-serverless-hmac-secret-2026")
 
 # ContextVar async-safe que isola cada requisição HTTP ao seu `usuario_id`
 current_user_id: contextvars.ContextVar[int] = contextvars.ContextVar("current_user_id", default=1)
@@ -835,13 +838,89 @@ def autenticar_usuario(email: str, senha: str) -> Optional[Dict[str, Any]]:
     return {"id": int(row["id"]), "nome": row["nome"], "email": row["email"]}
 
 
-def criar_sessao(usuario_id: int, dias_validade: int = 30) -> str:
-    token = secrets.token_urlsafe(32)
+def _assinar_payload_sessao(payload: Dict[str, Any]) -> str:
+    """Gera token stateless assinado com HMAC-SHA256 (sobrevive a cold-starts na Vercel)."""
+    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(AUTH_SECRET.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"v2.{b64}.{sig}"
+
+
+def _verificar_token_assinado(token: str) -> Optional[Dict[str, Any]]:
+    try:
+        parts = token.split(".")
+        if len(parts) != 3 or parts[0] != "v2":
+            return None
+        _, b64, sig = parts
+        expected = hmac.new(AUTH_SECRET.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        pad = "=" * ((4 - len(b64) % 4) % 4)
+        payload = json.loads(base64.urlsafe_b64decode((b64 + pad).encode("ascii")).decode("utf-8"))
+        if datetime.fromisoformat(payload["exp"]) < datetime.now():
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def _garantir_usuario_no_banco(uid: int, nome: str, email: str) -> int:
+    """Garante que o usuário da sessão assinada existe no SQLite local (essencial em cold-start na Vercel)."""
+    conn = get_connection()
+    row = conn.execute("SELECT id FROM usuarios WHERE email = ?;", (email.lower(),)).fetchone()
+    if row:
+        real_id = int(row["id"])
+        conn.close()
+        return real_id
+    cursor = conn.cursor()
+    agora = datetime.now().isoformat(timespec="seconds")
+    cursor.execute(
+        "INSERT OR IGNORE INTO usuarios (id, nome, email, senha_hash, criado_em) VALUES (?, ?, ?, ?, ?);",
+        (uid, nome, email.lower(), hash_senha(secrets.token_urlsafe(16)), agora),
+    )
+    conn.commit()
+    row2 = conn.execute("SELECT id FROM usuarios WHERE email = ?;", (email.lower(),)).fetchone()
+    conn.close()
+    real_id = int(row2["id"]) if row2 else uid
+
+    tok = current_user_id.set(real_id)
+    try:
+        if not get_contas():
+            upsert_configuracoes(
+                renda_mensal=4200.0,
+                meta_economia=20.0,
+                banco_cofrinho="Caixinha Nubank ✨",
+                limite_pequenos_gastos=380.0,
+                mascote_preferido="🐱",
+                nome_usuario=nome,
+            )
+            create_conta("Cartão Principal 💳", "Crédito", 2500.0, 20, 27)
+            create_conta("Conta Pix / Débito 🏦", "Corrente", 0.0, 1, 1)
+    finally:
+        current_user_id.reset(tok)
+    return real_id
+
+
+def criar_sessao(usuario_id: int, dias_validade: int = 30, nome: str = "", email: str = "") -> str:
     agora = datetime.now()
     expira = agora + timedelta(days=dias_validade)
+    if not email:
+        conn = get_connection()
+        row = conn.execute("SELECT nome, email FROM usuarios WHERE id = ?;", (usuario_id,)).fetchone()
+        conn.close()
+        if row:
+            nome = row["nome"]
+            email = row["email"]
+
+    token = _assinar_payload_sessao({
+        "uid": int(usuario_id),
+        "nome": nome,
+        "email": email.lower(),
+        "exp": expira.isoformat(timespec="seconds"),
+    })
     conn = get_connection()
     conn.execute(
-        "INSERT INTO sessoes (token, usuario_id, criado_em, expira_em) VALUES (?, ?, ?, ?);",
+        "INSERT OR REPLACE INTO sessoes (token, usuario_id, criado_em, expira_em) VALUES (?, ?, ?, ?);",
         (token, usuario_id, agora.isoformat(timespec="seconds"), expira.isoformat(timespec="seconds")),
     )
     conn.commit()
@@ -852,6 +931,16 @@ def criar_sessao(usuario_id: int, dias_validade: int = 30) -> str:
 def validar_sessao(token: Optional[str]) -> Optional[Dict[str, Any]]:
     if not token:
         return None
+
+    # 1. Validação stateless HMAC-SHA256 (funciona mesmo após cold-start na Vercel!)
+    if token.startswith("v2."):
+        payload = _verificar_token_assinado(token)
+        if not payload:
+            return None
+        real_uid = _garantir_usuario_no_banco(int(payload["uid"]), str(payload["nome"]), str(payload["email"]))
+        return {"id": real_uid, "nome": str(payload["nome"]), "email": str(payload["email"])}
+
+    # 2. Fallback legado via tabela sessoes
     conn = get_connection()
     row = conn.execute(
         """

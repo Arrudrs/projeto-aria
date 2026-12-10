@@ -110,8 +110,13 @@
     .app-card {
       background: var(--card-bg);
       border: 1px solid var(--border-col);
-      border-radius: 24px;
-      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.3);
+      border-radius: 26px;
+      box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.28), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+
+    .app-card:hover {
+      border-color: rgba(99, 102, 241, 0.28);
     }
 
     .app-sub {
@@ -197,7 +202,7 @@
           if (!res.ok) {
             setErro(j.detail || "Não foi possível entrar. Verifica os teus dados.");
           } else {
-            onSuccess(j.usuario);
+            onSuccess(j.usuario, mode === "register");
           }
         } catch {
           setErro("Erro de ligação ao servidor.");
@@ -322,10 +327,212 @@
       );
     }
 
+    function saudacaoHorario() {
+      const h = new Date().getHours();
+      if (h < 12) return "Bom dia";
+      if (h < 18) return "Boa tarde";
+      return "Boa noite";
+    }
+
+    function OnboardingTutorial({ nomeUsuario, initialMascote, initialRenda, onFinish }) {
+      const [step, setStep] = useState(0);
+      const [mascote, setMascote] = useState(initialMascote || "🐱");
+      const [renda, setRenda] = useState(initialRenda || 3500);
+
+      const slides = [
+        {
+          icon: "🫁✨",
+          title: `Bem-vindo(a), ${nomeUsuario || "amigo(a)"}!`,
+          subtitle: "Esquece planilhas complicadas. A Aria funciona como a barra de vida (HP) de um jogo.",
+          body: (
+            <div className="space-y-3 text-xs leading-relaxed">
+              <div className="app-sub p-4 rounded-2xl space-y-1.5">
+                <div className="font-extrabold text-emerald-400 text-sm">💡 Quanto posso gastar hoje?</div>
+                <p className="muted-text">
+                  Em vez de mostrares números confusos, a Aria pega na tua renda, desconta o que já pagaste e as faturas do mês e diz-te exatamente <b>quantos reais livres tens por dia</b>.
+                </p>
+              </div>
+              <div className="app-sub p-3.5 rounded-2xl flex items-center gap-3">
+                <span className="text-2xl">🟢🟡🔴</span>
+                <span className="muted-text">A barra muda de cor conforme gastas: <b>Verde</b> (tranquilo), <b>Amarelo</b> (atenção) e <b>Vermelho</b> (hora de segurar).</span>
+              </div>
+            </div>
+          ),
+        },
+        {
+          icon: "⚡💳",
+          title: "Anota gastos em 2 segundos",
+          subtitle: "Escreve de forma natural — a Aria faz toda a matemática e o Salto de Fatura por ti.",
+          body: (
+            <div className="space-y-2.5 text-xs">
+              <div className="app-sub p-3.5 rounded-2xl">
+                <div className="font-extrabold text-indigo-400">✍️ Exemplos mágicos:</div>
+                <ul className="mt-1.5 space-y-1.5 muted-text">
+                  <li>• <b>"25 uber no nubank"</b> → Vai para o Pote Lazer no cartão certo.</li>
+                  <li>• <b>"300 3x tenis"</b> → Cria 3 parcelas nos próximos meses e abate R$ 300 do limite na hora.</li>
+                  <li>• <b>"Posso comprar 400 4x?"</b> → Abre a Aria IA com o veredito antes de gastares!</li>
+                </ul>
+              </div>
+              <div className="app-sub p-3.5 rounded-2xl text-emerald-400 font-semibold">
+                🦘 Salto de Fatura: Se comprares após o dia de fecho do cartão, a Aria joga automaticamente para a fatura do próximo mês!
+              </div>
+            </div>
+          ),
+        },
+        {
+          icon: "🏺🤖",
+          title: "Os 3 Potes & o Radar Invisível",
+          subtitle: "Descobre para onde foge o dinheiro dos cafés, Ubers e deliveries.",
+          body: (
+            <div className="space-y-2.5 text-xs">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="app-sub p-3 rounded-2xl">
+                  <div className="text-xl">🏠</div>
+                  <div className="font-extrabold text-blue-400 mt-1">50% Casa</div>
+                  <div className="muted-text mt-0.5">Contas fixas</div>
+                </div>
+                <div className="app-sub p-3 rounded-2xl">
+                  <div className="text-xl">🍕</div>
+                  <div className="font-extrabold text-pink-400 mt-1">30% Lazer</div>
+                  <div className="muted-text mt-0.5">Mimos & cartão</div>
+                </div>
+                <div className="app-sub p-3 rounded-2xl">
+                  <div className="text-xl">🐷</div>
+                  <div className="font-extrabold text-amber-400 mt-1">20% Futuro</div>
+                  <div className="muted-text mt-0.5">Cofrinho</div>
+                </div>
+              </div>
+              <div className="app-sub p-3.5 rounded-2xl muted-text">
+                🕵️‍♀️ Na aba <b>💳 Faturas</b> e <b>🔥 Resgate</b>, vês o ranking de pequenos gastos (&lt; R$ 30) e o plano <b>Avalanche / Bola de Neve</b> para quitar dívidas mais rápido.
+              </div>
+            </div>
+          ),
+        },
+        {
+          icon: mascote,
+          title: "Toque final: deixa a Aria com a tua cara!",
+          subtitle: "Escolhe o teu mascote guardião e a tua renda mensal para começarmos.",
+          body: (
+            <div className="space-y-4 text-xs">
+              <div>
+                <label className="font-bold muted-text block mb-2">Escolhe o teu Mascote:</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    { e: "🐱", n: "Gatinha" },
+                    { e: "🐻", n: "Ursinho" },
+                    { e: "🐷", n: "Porquinho" },
+                    { e: "🐹", n: "Capivara" },
+                    { e: "🦊", n: "Raposa" },
+                    { e: "🐶", n: "Cachorro" },
+                    { e: "🐼", n: "Panda" },
+                    { e: "🦉", n: "Coruja" },
+                  ].map((m) => (
+                    <button
+                      key={m.e}
+                      type="button"
+                      onClick={() => setMascote(m.e)}
+                      className={`p-2 rounded-2xl flex flex-col items-center gap-0.5 cursor-pointer border transition ${
+                        mascote === m.e
+                          ? "border-indigo-500 bg-indigo-500/20 ring-2 ring-indigo-500/40"
+                          : "app-sub hover:opacity-85"
+                      }`}
+                    >
+                      <span className="text-2xl">{m.e}</span>
+                      <span className="font-bold">{m.n}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold muted-text block mb-1">A tua Renda Mensal aproximada (R$):</label>
+                <input
+                  type="number"
+                  step="100"
+                  value={renda}
+                  onChange={(e) => setRenda(e.target.value)}
+                  className="w-full app-sub text-sm font-extrabold px-4 py-3 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+          ),
+        },
+      ];
+
+      const cur = slides[step];
+      const isLast = step === slides.length - 1;
+
+      return (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: "rgba(0,0,0,0.72)", backdropFilter: "blur(8px)" }}
+        >
+          <div className="app-card p-6 sm:p-7 w-full max-w-lg space-y-5 fade-screen">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                {slides.map((_, idx) => (
+                  <div
+                    key={idx}
+                    className={`h-2 rounded-full transition-all ${
+                      idx === step ? "w-7 bg-indigo-500" : "w-2 bg-slate-500/40"
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                onClick={() => onFinish(null)}
+                className="text-xs font-bold muted-text hover:opacity-80 cursor-pointer"
+              >
+                Pular tutorial
+              </button>
+            </div>
+
+            <div className="text-center space-y-1.5">
+              <div className="text-4xl">{cur.icon}</div>
+              <h2 className="text-xl font-extrabold">{cur.title}</h2>
+              <p className="text-xs muted-text">{cur.subtitle}</p>
+            </div>
+
+            <div>{cur.body}</div>
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              {step > 0 ? (
+                <button
+                  onClick={() => setStep(step - 1)}
+                  className="px-4 py-2.5 rounded-2xl app-sub text-xs font-extrabold cursor-pointer"
+                >
+                  ← Voltar
+                </button>
+              ) : (
+                <div />
+              )}
+
+              {!isLast ? (
+                <button
+                  onClick={() => setStep(step + 1)}
+                  className="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer shadow-lg shadow-indigo-600/25"
+                >
+                  Próximo →
+                </button>
+              ) : (
+                <button
+                  onClick={() => onFinish({ mascote, renda: Number(renda) })}
+                  className="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer shadow-lg shadow-emerald-600/25"
+                >
+                  🚀 Começar a Usar a Aria!
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     function App() {
       const [authChecked, setAuthChecked] = useState(false);
       const [authUser, setAuthUser] = useState(null);
       const [temUsuario, setTemUsuario] = useState(false);
+      const [showTutorial, setShowTutorial] = useState(false);
 
       const [data, setData] = useState(null);
       const [anoMes, setAnoMes] = useState("");
@@ -419,7 +626,18 @@
         setTimeout(() => setToast(null), 4000);
       };
 
-      const fetchDashboard = async (targetMes = anoMes) => {
+      const syncLocalSnapshot = async (email) => {
+        if (!email) return;
+        try {
+          const r = await fetch("/api/sync/export");
+          if (r.ok) {
+            const snap = await r.json();
+            localStorage.setItem(`aria_cache_${email.toLowerCase()}`, JSON.stringify(snap));
+          }
+        } catch {}
+      };
+
+      const fetchDashboard = async (targetMes = anoMes, allowRestore = true, userEmail = authUser?.email) => {
         const params = new URLSearchParams();
         if (targetMes) params.set("ano_mes", targetMes);
         params.set("orcamento_dividas", String(orcamentoDividas));
@@ -431,6 +649,25 @@
           return;
         }
         const json = await res.json();
+
+        // Auto-restauração transparente em caso de cold-start serverless na Vercel
+        if (allowRestore && userEmail && (json.transacoes?.length || 0) === 0) {
+          const cachedRaw = localStorage.getItem(`aria_cache_${userEmail.toLowerCase()}`);
+          if (cachedRaw) {
+            try {
+              const snap = JSON.parse(cachedRaw);
+              if (snap?.dados?.transacoes?.length > 0) {
+                await fetch("/api/sync/import", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ snapshot: snap }),
+                });
+                return fetchDashboard(targetMes, false, userEmail);
+              }
+            } catch {}
+          }
+        }
+
         setData(json);
         setPlanoResgate(json.resgate_dividas);
         if (!anoMes) setAnoMes(json.ano_mes);
@@ -447,6 +684,9 @@
           setCfgRenda(json.configuracoes.renda_mensal);
           setCfgMeta(json.configuracoes.meta_economia);
           setCfgTetoPeq(json.configuracoes.limite_pequenos_gastos);
+        }
+        if (userEmail) {
+          syncLocalSnapshot(userEmail);
         }
       };
 
@@ -794,10 +1034,11 @@
         return (
           <AuthScreen
             temUsuario={temUsuario}
-            onSuccess={(user) => {
+            onSuccess={(user, isNewRegister) => {
               setAuthUser(user);
               setTemUsuario(true);
-              fetchDashboard("");
+              if (isNewRegister) setShowTutorial(true);
+              fetchDashboard("", true, user.email);
             }}
           />
         );
@@ -839,6 +1080,37 @@
             <div className="fixed bottom-6 right-6 z-50 app-card px-5 py-3.5 border-2 border-indigo-500 text-sm font-bold shadow-2xl">
               {toast}
             </div>
+          )}
+
+          {/* TUTORIAL INTERATIVO DE BOAS-VINDAS (ONBOARDING) */}
+          {showTutorial && (
+            <OnboardingTutorial
+              nomeUsuario={configuracoes.nome_usuario || authUser?.nome}
+              initialMascote={configuracoes.mascote_preferido}
+              initialRenda={configuracoes.renda_mensal}
+              onFinish={async (prefs) => {
+                setShowTutorial(false);
+                if (prefs) {
+                  await fetch("/api/configuracoes", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      nome_usuario: configuracoes.nome_usuario || authUser?.nome || "",
+                      nome_mascote: configuracoes.nome_mascote || "Aria",
+                      mascote_preferido: prefs.mascote,
+                      tom_voz: configuracoes.tom_voz || "amigavel",
+                      dia_pagamento: configuracoes.dia_pagamento || 5,
+                      renda_mensal: Number(prefs.renda) || 3500,
+                      meta_economia: configuracoes.meta_economia || 20,
+                      banco_cofrinho: configuracoes.banco_cofrinho || "Caixinha Nubank ✨",
+                      limite_pequenos_gastos: configuracoes.limite_pequenos_gastos || 380,
+                    }),
+                  });
+                  showToast("🎉 Tudo pronto! Bem-vindo(a) à Aria!");
+                  fetchDashboard(anoMes);
+                }
+              }}
+            />
           )}
 
           {/* MODAL DE CONFIGURAÇÕES & PERFIL (NOME, MASCOTE, TOM DE VOZ, RENDA) */}
@@ -1010,8 +1282,17 @@
                     💾 Guardar Meu Perfil & Configurações
                   </button>
 
-                  <div className="pt-2 border-t border-slate-500/20 flex items-center justify-between text-xs">
-                    <span className="muted-text">Sessão: <b>{authUser?.email}</b></span>
+                  <div className="pt-2 border-t border-slate-500/20 flex items-center justify-between gap-2 flex-wrap text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfileModal(false);
+                        setShowTutorial(true);
+                      }}
+                      className="font-bold px-3 py-2 rounded-xl app-sub hover:border-indigo-400 cursor-pointer"
+                    >
+                      ❓ Rever Tutorial
+                    </button>
                     <button
                       type="button"
                       onClick={handleLogout}
@@ -1048,7 +1329,7 @@
               <div>
                 <div className="text-lg font-extrabold tracking-tight leading-none">
                   {configuracoes.nome_usuario
-                    ? `Olá, ${configuracoes.nome_usuario}!`
+                    ? `${saudacaoHorario()}, ${configuracoes.nome_usuario}!`
                     : (configuracoes.nome_mascote || "Aria")}
                 </div>
                 <div className="text-xs muted-text mt-0.5">
