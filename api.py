@@ -823,6 +823,16 @@ def servir_icon_512() -> Any:
     return FileResponse(os.path.join(WEB_DIR, "icon-512.png"), media_type="image/png")
 
 
+@app.get("/logo-light.png")
+def servir_logo_light() -> Any:
+    return FileResponse(os.path.join(WEB_DIR, "logo-light.png"), media_type="image/png")
+
+
+@app.get("/logo-dark.png")
+def servir_logo_dark() -> Any:
+    return FileResponse(os.path.join(WEB_DIR, "logo-dark.png"), media_type="image/png")
+
+
 @app.get("/", response_class=HTMLResponse)
 def servir_frontend() -> Any:
     index_path = os.path.join(WEB_DIR, "index.html")

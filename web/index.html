@@ -187,49 +187,16 @@
       return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
     }
 
-    function AriaLogo({ size = "md" }) {
-      const h = size === "lg" ? 46 : 30;
+    function AriaLogo({ size = "md", scheme = "dark" }) {
+      const h = size === "lg" ? 56 : 34;
+      const isLight = scheme === "light";
       return (
-        <svg height={h} viewBox="-14 0 154 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="aria">
-          {/* Rabinho da gatinha Aria no primeiro 'a' (saindo do vermelho) */}
-          <path
-            d="M 4 33 C -6 32, -8 22, -4 16 C -2 13, -7 10, -10 12"
-            stroke="var(--text-main)"
-            strokeWidth="3.6"
-            strokeLinecap="round"
-            fill="none"
-          />
-          {/* Orelhinhas da gatinha Aria no último 'a' (chegando no verde) */}
-          <path
-            d="M 107 14 Q 114 7 119 13 Z"
-            fill="#FBCFE8"
-            stroke="var(--text-main)"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M 122 19 Q 130 20 126 28 Z"
-            fill="#FBCFE8"
-            stroke="var(--text-main)"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-          {/* Tipografia geométrica bold 'aria' */}
-          <text
-            x="2"
-            y="38"
-            fontFamily="'Plus Jakarta Sans', system-ui, sans-serif"
-            fontWeight="800"
-            fontSize="44"
-            letterSpacing="-2.2"
-            fill="var(--text-main)"
-          >
-            aria
-          </text>
-          {/* Counter vermelho do primeiro 'a' -> Counter verde do último 'a' */}
-          <rect x="11.5" y="27.2" width="11.5" height="6.8" rx="3.4" fill="#EF4444" />
-          <rect x="103.5" y="27.2" width="11.5" height="6.8" rx="3.4" fill="#22C55E" />
-        </svg>
+        <img
+          src={isLight ? "/logo-light.png" : "/logo-dark.png"}
+          alt="aria"
+          style={{ height: `${h}px`, width: "auto" }}
+          className="object-contain select-none"
+        />
       );
     }
 
@@ -241,7 +208,7 @@
         .replace(/\n/g, "<br/>");
     }
 
-    function AuthScreen({ temUsuario, onSuccess }) {
+    function AuthScreen({ temUsuario, scheme, onSuccess }) {
       const [mode, setMode] = useState(temUsuario ? "login" : "register");
       const [nome, setNome] = useState("");
       const [email, setEmail] = useState("");
@@ -280,7 +247,7 @@
           <div className="app-card p-7 w-full max-w-md space-y-6 fade-screen">
             <div className="text-center space-y-2">
               <div className="flex justify-center">
-                <AriaLogo size="lg" />
+                <AriaLogo size="lg" scheme={scheme} />
               </div>
               <p className="text-xs muted-text">
                 {mode === "register"
@@ -1147,6 +1114,7 @@
         return (
           <AuthScreen
             temUsuario={temUsuario}
+            scheme={scheme}
             onSuccess={(user, isNewRegister) => {
               setAuthUser(user);
               setTemUsuario(true);
@@ -1507,7 +1475,7 @@
               </button>
               <div>
                 <div className="flex items-center gap-2">
-                  <AriaLogo size="md" />
+                  <AriaLogo size="md" scheme={scheme} />
                 </div>
                 <div className="text-xs muted-text mt-0.5 font-semibold">
                   {configuracoes.nome_usuario
