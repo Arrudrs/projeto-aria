@@ -152,12 +152,14 @@ async def middleware_autenticacao(request: Request, call_next: Any) -> Any:
 
 @app.get("/health")
 def healthcheck() -> Dict[str, Any]:
-    """Healthcheck para servidores de produção (Render, Railway, Fly.io, Docker)."""
+    """Healthcheck para servidores de produção (Render, Railway, Fly.io, Vercel)."""
+    from db_setup import USE_POSTGRES
     return {
         "status": "ok",
-        "version": "5.0.0",
+        "version": "5.1.0",
         "env": ARIA_ENV,
         "multi_tenant": True,
+        "database_engine": "postgresql" if USE_POSTGRES else "sqlite",
     }
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")

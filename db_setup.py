@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -21,6 +22,13 @@ DEFAULT_DB_PATH = (
     else os.path.join(os.path.dirname(os.path.abspath(__file__)), "aria_financas.db")
 )
 DB_PATH = os.environ.get("ARIA_DB_PATH", DEFAULT_DB_PATH)
+DATABASE_URL = (
+    os.environ.get("DATABASE_URL")
+    or os.environ.get("POSTGRES_URL")
+    or os.environ.get("POSTGRES_PRISMA_URL")
+    or ""
+).strip()
+USE_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 AUTH_SECRET = os.environ.get("ARIA_SECRET_KEY", "aria-v5-serverless-hmac-secret-2026")
 
 # ContextVar async-safe que isola cada requisição HTTP ao seu `usuario_id`
@@ -31,8 +39,96 @@ def get_active_user_id() -> int:
     return int(current_user_id.get())
 
 
-def get_connection() -> sqlite3.Connection:
-    """Retorna uma conexão SQLite configurada com Row factory e WAL mode para concorrência."""
+class _PgCursorWrapper:
+    """Adapta queries SQLite para PostgreSQL (Neon/Supabase) de forma transparente."""
+
+    def __init__(self, pg_cursor: Any) -> None:
+        self._cur = pg_cursor
+        self.lastrowid: Optional[int] = None
+
+    @staticmethod
+    def _translate_sql(sql: str) -> str:
+        s = sql.strip()
+        # Substitui placeholders '?' por '%s'
+        s = s.replace("?", "%s")
+        # DDL: AUTOINCREMENT -> SERIAL
+        s = re.sub(r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT", "SERIAL PRIMARY KEY", s, flags=re.IGNORECASE)
+        # INSERT OR IGNORE -> ON CONFLICT DO NOTHING
+        if re.match(r"INSERT\s+OR\s+IGNORE\s+INTO", s, flags=re.IGNORECASE):
+            s = re.sub(r"INSERT\s+OR\s+IGNORE\s+INTO", "INSERT INTO", s, flags=re.IGNORECASE)
+            s = s.rstrip(";") + " ON CONFLICT DO NOTHING;"
+        # INSERT OR REPLACE INTO viradas_mes
+        if re.match(r"INSERT\s+OR\s+REPLACE\s+INTO\s+viradas_mes", s, flags=re.IGNORECASE):
+            s = (
+                "INSERT INTO viradas_mes (usuario_id, ano_mes, aplicado_em) VALUES (%s, %s, %s) "
+                "ON CONFLICT (usuario_id, ano_mes) DO UPDATE SET aplicado_em = EXCLUDED.aplicado_em;"
+            )
+        # INSERT OR REPLACE INTO sessoes
+        if re.match(r"INSERT\s+OR\s+REPLACE\s+INTO\s+sessoes", s, flags=re.IGNORECASE):
+            s = (
+                "INSERT INTO sessoes (token, usuario_id, criado_em, expira_em) VALUES (%s, %s, %s, %s) "
+                "ON CONFLICT (token) DO UPDATE SET usuario_id = EXCLUDED.usuario_id, expira_em = EXCLUDED.expira_em;"
+            )
+        return s
+
+    def execute(self, sql: str, params: Any = None) -> "_PgCursorWrapper":
+        s_clean = sql.strip()
+        if s_clean.upper().startswith("PRAGMA"):
+            return self
+        pg_sql = self._translate_sql(s_clean)
+        wants_id = (
+            pg_sql.upper().startswith("INSERT INTO")
+            and "RETURNING" not in pg_sql.upper()
+            and "ON CONFLICT" not in pg_sql.upper()
+            and not any(
+                tb in pg_sql.lower()
+                for tb in ("into sessoes", "into viradas_mes")
+            )
+        )
+        if wants_id:
+            pg_sql = pg_sql.rstrip(";") + " RETURNING id;"
+        self._cur.execute(pg_sql, params or ())
+        if wants_id:
+            row = self._cur.fetchone()
+            if row and "id" in row:
+                self.lastrowid = int(row["id"])
+        return self
+
+    def fetchone(self) -> Any:
+        return self._cur.fetchone()
+
+    def fetchall(self) -> List[Any]:
+        return self._cur.fetchall()
+
+
+class _PgConnectionWrapper:
+    """Wrapper de conexão PostgreSQL com a mesma interface de sqlite3.Connection."""
+
+    def __init__(self, pg_conn: Any) -> None:
+        self._conn = pg_conn
+
+    def cursor(self) -> _PgCursorWrapper:
+        import psycopg2.extras
+        return _PgCursorWrapper(self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor))
+
+    def execute(self, sql: str, params: Any = None) -> _PgCursorWrapper:
+        cur = self.cursor()
+        return cur.execute(sql, params)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def get_connection() -> Any:
+    """Retorna conexão PostgreSQL (se DATABASE_URL estiver configurada) ou SQLite local."""
+    if USE_POSTGRES:
+        import psycopg2
+        conn = psycopg2.connect(DATABASE_URL)
+        return _PgConnectionWrapper(conn)
+
     db_dir = os.path.dirname(os.path.abspath(DB_PATH))
     if db_dir and not os.path.exists(db_dir):
         os.makedirs(db_dir, exist_ok=True)
@@ -43,7 +139,10 @@ def get_connection() -> sqlite3.Connection:
     return conn
 
 
-def _add_column_if_missing(cursor: sqlite3.Cursor, table: str, column: str, definition: str) -> None:
+def _add_column_if_missing(cursor: Any, table: str, column: str, definition: str) -> None:
+    if USE_POSTGRES:
+        cursor.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {definition};")
+        return
     cols = {row["name"] for row in cursor.execute(f"PRAGMA table_info({table});").fetchall()}
     if column not in cols:
         cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition};")
@@ -98,10 +197,12 @@ def init_db(seed_if_empty: bool = True) -> None:
         );
         """
     )
-    # Migração segura caso a tabela antiga tenha CHECK (id = 1)
-    tbl_sql = cursor.execute(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='configuracoes';"
-    ).fetchone()
+    # Migração segura caso a tabela antiga tenha CHECK (id = 1) (apenas SQLite legado)
+    tbl_sql = None
+    if not USE_POSTGRES:
+        tbl_sql = cursor.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='configuracoes';"
+        ).fetchone()
     if tbl_sql and "CHECK (id = 1)" in (tbl_sql["sql"] or ""):
         old_rows = [dict(r) for r in cursor.execute("SELECT * FROM configuracoes;").fetchall()]
         cursor.execute("ALTER TABLE configuracoes RENAME TO configuracoes_old;")
@@ -236,9 +337,11 @@ def init_db(seed_if_empty: bool = True) -> None:
     _add_column_if_missing(cursor, "despesas_fixas", "usuario_id", "INTEGER NOT NULL DEFAULT 1")
 
     # 9. Tabela viradas_mes (isolada por usuario_id + ano_mes)
-    vir_sql = cursor.execute(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='viradas_mes';"
-    ).fetchone()
+    vir_sql = None
+    if not USE_POSTGRES:
+        vir_sql = cursor.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='viradas_mes';"
+        ).fetchone()
     if vir_sql and "usuario_id" not in (vir_sql["sql"] or ""):
         old_v = [dict(r) for r in cursor.execute("SELECT * FROM viradas_mes;").fetchall()]
         cursor.execute("ALTER TABLE viradas_mes RENAME TO viradas_mes_old;")
